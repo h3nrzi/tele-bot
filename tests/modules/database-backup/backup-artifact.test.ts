@@ -18,10 +18,17 @@ async function harness(dumpBody: string, ageBody = "cat") {
 	directories.push(root);
 	const bin = path.join(root, "bin");
 	const storage = path.join(root, "storage");
-	await mkdir(bin); await mkdir(storage);
-	for (const [name, body] of [["pg_dump", dumpBody], ["age", ageBody]] as const) {
+	await mkdir(bin);
+	await mkdir(storage);
+	for (const [name, body] of [
+		["pg_dump", dumpBody],
+		["age", ageBody],
+	] as const) {
 		const file = path.join(bin, name);
-		await writeFile(file, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "${name} test-version"; exit 0; fi\n${body}\n`);
+		await writeFile(
+			file,
+			`#!/bin/sh\nif [ "$1" = "--version" ]; then echo "${name} test-version"; exit 0; fi\n${body}\n`,
+		);
 		await chmod(file, 0o700);
 	}
 	process.env.PATH = `${bin}:${original.PATH}`;
@@ -39,8 +46,11 @@ describe("encrypted artifact finalization", () => {
 		const result = await new SystemBackupArtifactCreator().create(id, new Date("2026-01-01T00:00:00Z"), keyFingerprint);
 		const manifest = JSON.parse(await readFile(path.join(storage, `${id}.manifest.json`), "utf8"));
 		expect(manifest).toMatchObject({
-			version: 1, backupId: id, createdAt: "2026-01-01T00:00:00.000Z",
-			format: "pg_dump-custom-age", keyFingerprint,
+			version: 1,
+			backupId: id,
+			createdAt: "2026-01-01T00:00:00.000Z",
+			format: "pg_dump-custom-age",
+			keyFingerprint,
 			files: [{ name: `${id}.age`, bytes: 13, sha256: result.artifactSha256 }],
 			ciphertextSha256: result.artifactSha256,
 		});
@@ -51,30 +61,34 @@ describe("encrypted artifact finalization", () => {
 	it("removes incomplete output after exporter failure without deleting healthy files", async () => {
 		const storage = await harness("printf 'incomplete'; exit 9");
 		await writeFile(path.join(storage, "healthy.age"), "healthy");
-		await expect(new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000002", new Date(), keyFingerprint))
-			.rejects.toMatchObject({ code: "export_failed" });
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000002", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "export_failed" });
 		expect(await readdir(storage)).toEqual(["healthy.age"]);
 	});
 
 	it("stops an artifact that exceeds the configured size", async () => {
 		const storage = await harness("printf 'PGDMP-too-large'");
 		process.env.BACKUP_ARTIFACT_MAX_BYTES = "4";
-		await expect(new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000003", new Date(), keyFingerprint))
-			.rejects.toMatchObject({ code: "artifact_limit" });
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000003", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "artifact_limit" });
 		expect(await readdir(storage)).toEqual([]);
 	});
 
 	it("cleans output when encryption exits unsuccessfully", async () => {
 		const storage = await harness("printf 'PGDMP-example'", "cat >/dev/null; exit 7");
-		await expect(new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000004", new Date(), keyFingerprint))
-			.rejects.toMatchObject({ code: "encryption_failed" });
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000004", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "encryption_failed" });
 		expect(await readdir(storage)).toEqual([]);
 	});
 
 	it("rejects empty ciphertext even when both processes exit successfully", async () => {
 		const storage = await harness("printf 'PGDMP-example'", "cat >/dev/null");
-		await expect(new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000006", new Date(), keyFingerprint))
-			.rejects.toMatchObject({ code: "incomplete_output" });
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000006", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "incomplete_output" });
 		expect(await readdir(storage)).toEqual([]);
 	});
 
@@ -82,8 +96,54 @@ describe("encrypted artifact finalization", () => {
 		const storage = await harness("printf 'PGDMP-example'");
 		await writeFile(path.join(storage, "healthy.age"), "healthy");
 		process.env.BACKUP_DIRECTORY_MAX_BYTES = "1";
-		await expect(new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000005", new Date(), keyFingerprint))
-			.rejects.toMatchObject({ code: "storage_limit" });
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000005", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "storage_limit" });
+		expect(await readdir(storage)).toEqual(["healthy.age"]);
+	});
+
+	it("classifies insufficient free space before running the exporter", async () => {
+		const storage = await harness("printf 'PGDMP-example'");
+		process.env.BACKUP_MIN_FREE_BYTES = String(Number.MAX_SAFE_INTEGER);
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000007", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "free_space" });
+		expect(await readdir(storage)).toEqual([]);
+	});
+
+	it("stops a slow creation at the configured deadline", async () => {
+		const storage = await harness("sleep 3; printf 'PGDMP-example'");
+		process.env.BACKUP_CREATION_TIMEOUT_MS = "100";
+		await expect(
+			new SystemBackupArtifactCreator().create("00000000-0000-4000-8000-000000000008", new Date(), keyFingerprint),
+		).rejects.toMatchObject({ code: "timeout" });
+		expect(await readdir(storage)).toEqual([]);
+	});
+
+	it("counts nested storage growth while creating and keeps unrelated files", async () => {
+		const storage = await harness("sleep 3; printf 'PGDMP-example'");
+		process.env.BACKUP_DIRECTORY_MAX_BYTES = "8192";
+		const nested = path.join(storage, "other");
+		const creation = new SystemBackupArtifactCreator().create(
+			"00000000-0000-4000-8000-000000000009",
+			new Date(),
+			keyFingerprint,
+		);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		await mkdir(nested);
+		await writeFile(path.join(nested, "unrelated"), Buffer.alloc(65536));
+		await expect(creation).rejects.toMatchObject({ code: "storage_limit" });
+		expect(await readdir(storage)).toEqual(["other"]);
+	});
+
+	it("cleans its files after a manifest finalization failure", async () => {
+		const storage = await harness("printf 'PGDMP-example'");
+		const id = "00000000-0000-4000-8000-000000000010";
+		await writeFile(path.join(storage, `${id}.manifest.json.part`), "collision");
+		await writeFile(path.join(storage, "healthy.age"), "healthy");
+		await expect(new SystemBackupArtifactCreator().create(id, new Date(), keyFingerprint)).rejects.toMatchObject({
+			code: "finalization_failed",
+		});
 		expect(await readdir(storage)).toEqual(["healthy.age"]);
 	});
 });

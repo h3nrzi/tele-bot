@@ -37,8 +37,11 @@ export class BackupManagementService {
 
 	public async getStatus(): Promise<BackupManagementStatus> {
 		const [settings, readiness, activeCreation, lastSuccessfulCreation, lastFailedCreation] = await Promise.all([
-			this.settings.getOrCreate(), this.readiness.check(), this.attempts.active(),
-			this.attempts.lastSuccess(), this.attempts.lastFailure(),
+			this.settings.getOrCreate(),
+			this.readiness.check(),
+			this.attempts.active(),
+			this.attempts.lastSuccess(),
+			this.attempts.lastFailure(),
 		]);
 		return {
 			settings,
@@ -49,7 +52,13 @@ export class BackupManagementService {
 			lastFailedCreation,
 			lastCompleteDelivery: null,
 			restoreTest: null,
-			limits: (() => { try { return backupLimitsFromEnv(); } catch { return null; } })(),
+			limits: (() => {
+				try {
+					return backupLimitsFromEnv();
+				} catch {
+					return null;
+				}
+			})(),
 		};
 	}
 }

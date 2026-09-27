@@ -7,17 +7,29 @@ import { BackupManagementService } from "@/modules/database-backup/backup-manage
 import { BackupCreationWorker } from "@/modules/database-backup/backup-creation.worker";
 import { BackupCreationError, type BackupArtifactCreator } from "@/modules/database-backup/backup-artifact";
 import type { BackupReadinessProbe } from "@/modules/database-backup/backup-readiness";
-import { DrizzleBackupAttemptRepository, type BackupAttemptRepository, type CompletedBackup } from "@/modules/database-backup/backup-attempt.repository";
+import {
+	DrizzleBackupAttemptRepository,
+	type BackupAttemptRepository,
+	type CompletedBackup,
+} from "@/modules/database-backup/backup-attempt.repository";
 
 const testUrl = process.env.TEST_DATABASE_URL;
-if (!testUrl || new URL(testUrl).pathname === new URL(process.env.DATABASE_URL ?? "postgres://localhost/tele_bot_dev").pathname) {
+if (
+	!testUrl ||
+	new URL(testUrl).pathname === new URL(process.env.DATABASE_URL ?? "postgres://localhost/tele_bot_dev").pathname
+) {
 	throw new Error("Backup tests require a distinct disposable TEST_DATABASE_URL");
 }
 
-const ready: BackupReadinessProbe = { check: async () => ({ ready: true, issues: [], keyFingerprint: "public-key-hash" }) };
+const ready: BackupReadinessProbe = {
+	check: async () => ({ ready: true, issues: [], keyFingerprint: "public-key-hash" }),
+};
 const evidence: CompletedBackup = {
-	artifactBytes: 123, artifactSha256: "cipher-hash", manifestSha256: "manifest-hash",
-	keyFingerprint: "public-key-hash", manifest: { version: 1, files: [{ name: "test.age", bytes: 123 }] },
+	artifactBytes: 123,
+	artifactSha256: "cipher-hash",
+	manifestSha256: "manifest-hash",
+	keyFingerprint: "public-key-hash",
+	manifest: { version: 1, files: [{ name: "test.age", bytes: 123 }] },
 };
 
 describe("manual Database Backup", () => {
@@ -33,14 +45,23 @@ describe("manual Database Backup", () => {
 	beforeEach(async () => {
 		await first.pool.query("TRUNCATE TABLE backup_action_audits, backup_attempts CASCADE");
 	});
-	afterAll(async () => { await first.pool.end(); await second.pool.end(); });
+	afterAll(async () => {
+		await first.pool.end();
+		await second.pool.end();
+	});
 
 	it("returns one active attempt across connections and retains independent creation evidence", async () => {
 		let finish!: (value: CompletedBackup) => void;
-		const pending = new Promise<CompletedBackup>((resolve) => { finish = resolve; });
+		const pending = new Promise<CompletedBackup>((resolve) => {
+			finish = resolve;
+		});
 		let calls = 0;
 		const artifact: BackupArtifactCreator = {
-			create: async () => { calls++; return pending; }, remove: async () => {},
+			create: async () => {
+				calls++;
+				return pending;
+			},
+			remove: async () => {},
 		};
 		const firstContainer = app(first, artifact);
 		const secondContainer = app(second, artifact);
@@ -59,8 +80,13 @@ describe("manual Database Backup", () => {
 		const status = await b.getStatus();
 		expect(status.activeCreation).toBeNull();
 		expect(status.lastSuccessfulCreation).toMatchObject({
-			id: one.attempt.id, origin: "manual", state: "succeeded", artifactAvailable: true,
-			artifactBytes: 123, artifactSha256: "cipher-hash", manifestSha256: "manifest-hash",
+			id: one.attempt.id,
+			origin: "manual",
+			state: "succeeded",
+			artifactAvailable: true,
+			artifactBytes: 123,
+			artifactSha256: "cipher-hash",
+			manifestSha256: "manifest-hash",
 			keyFingerprint: "public-key-hash",
 		});
 		expect(status.lastCompleteDelivery).toBeNull();
@@ -73,8 +99,13 @@ describe("manual Database Backup", () => {
 		let fail = false;
 		const removed: string[] = [];
 		const artifact: BackupArtifactCreator = {
-			create: async () => { if (fail) throw new BackupCreationError("export_failed"); return evidence; },
-			remove: async (id) => { removed.push(id); },
+			create: async () => {
+				if (fail) throw new BackupCreationError("export_failed");
+				return evidence;
+			},
+			remove: async (id) => {
+				removed.push(id);
+			},
 		};
 		const firstContainer = app(first, artifact);
 		const service = firstContainer.resolve(BackupManagementService);
@@ -86,24 +117,36 @@ describe("manual Database Backup", () => {
 		await worker.drain();
 		const status = await service.getStatus();
 		expect(status.lastSuccessfulCreation?.id).toBe(healthy.attempt.id);
-		expect(status.lastFailedCreation).toMatchObject({ id: failed.attempt.id, state: "failed", failureCode: "export_failed" });
+		expect(status.lastFailedCreation).toMatchObject({
+			id: failed.attempt.id,
+			state: "failed",
+			failureCode: "export_failed",
+		});
 		expect(removed).toEqual([]);
-		expect(JSON.stringify(status, (_, value: unknown) => typeof value === "bigint" ? value.toString() : value))
-			.not.toContain(process.env.DATABASE_URL ?? "never-present");
+		expect(
+			JSON.stringify(status, (_, value: unknown) => (typeof value === "bigint" ? value.toString() : value)),
+		).not.toContain(process.env.DATABASE_URL ?? "never-present");
 	});
 
 	it("cleans finalized files when recording creation evidence fails", async () => {
 		const removed: string[] = [];
 		const artifact: BackupArtifactCreator = {
 			create: async () => evidence,
-			remove: async (id) => { removed.push(id); },
+			remove: async (id) => {
+				removed.push(id);
+			},
 		};
 		const container = app(first, artifact);
 		const real = new DrizzleBackupAttemptRepository(first.db);
 		const attempts: BackupAttemptRepository = {
-			requestManual: (actor) => real.requestManual(actor), find: (id) => real.find(id),
-			active: () => real.active(), lastSuccess: () => real.lastSuccess(), lastFailure: () => real.lastFailure(),
-			succeed: async () => { throw new Error("database write failed with secret credentials"); },
+			requestManual: (actor) => real.requestManual(actor),
+			find: (id) => real.find(id),
+			active: () => real.active(),
+			lastSuccess: () => real.lastSuccess(),
+			lastFailure: () => real.lastFailure(),
+			succeed: async () => {
+				throw new Error("database write failed with secret credentials");
+			},
 			fail: (id, code) => real.fail(id, code),
 		};
 		container.register(TOKENS.BackupAttemptRepository, { useValue: attempts });
@@ -112,7 +155,9 @@ describe("manual Database Backup", () => {
 		await container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).drain();
 		expect(removed).toEqual([requested.attempt.id]);
 		expect((await service.getStatus()).lastFailedCreation).toMatchObject({
-			id: requested.attempt.id, failureCode: "finalization_failed", artifactAvailable: false,
+			id: requested.attempt.id,
+			failureCode: "finalization_failed",
+			artifactAvailable: false,
 		});
 	});
 });

@@ -6,7 +6,12 @@ import { injectable } from "tsyringe";
 import { backupLimitsFromEnv } from "./backup-artifact";
 
 export type BackupReadinessIssue =
-	"storage_unconfigured" | "storage_unwritable" | "pg_dump_unavailable" | "age_unavailable" | "recovery_key_invalid" | "limits_invalid";
+	| "storage_unconfigured"
+	| "storage_unwritable"
+	| "pg_dump_unavailable"
+	| "age_unavailable"
+	| "recovery_key_invalid"
+	| "limits_invalid";
 
 export interface BackupReadiness {
 	ready: boolean;
@@ -31,7 +36,11 @@ function commandSucceeds(command: string, args: string[]): Promise<boolean> {
 export class SystemBackupReadinessProbe implements BackupReadinessProbe {
 	public async check(): Promise<BackupReadiness> {
 		const issues: BackupReadinessIssue[] = [];
-		try { backupLimitsFromEnv(); } catch { issues.push("limits_invalid"); }
+		try {
+			backupLimitsFromEnv();
+		} catch {
+			issues.push("limits_invalid");
+		}
 		const directory = process.env.BACKUP_STORAGE_DIR?.trim();
 		if (!directory) {
 			issues.push("storage_unconfigured");

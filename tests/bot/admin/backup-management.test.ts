@@ -131,8 +131,12 @@ describe("Backup Management Telegram boundary", () => {
 		const attempts = await connection.pool.query("SELECT origin, state, failure_code FROM backup_attempts");
 		expect(attempts.rows).toHaveLength(1);
 		expect(attempts.rows[0]).toMatchObject({ origin: "manual", failure_code: "not_ready" });
-		const audits = await connection.pool.query("SELECT action, outcome, actor_admin_telegram_id FROM backup_action_audits");
-		expect(audits.rows).toMatchObject([{ action: "backup_now", outcome: "started", actor_admin_telegram_id: String(admin) }]);
+		const audits = await connection.pool.query(
+			"SELECT action, outcome, actor_admin_telegram_id FROM backup_action_audits",
+		);
+		expect(audits.rows).toMatchObject([
+			{ action: "backup_now", outcome: "started", actor_admin_telegram_id: String(admin) },
+		]);
 	});
 
 	it("reauthorizes refresh and returns to the Admin menu", async () => {

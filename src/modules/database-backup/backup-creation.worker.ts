@@ -30,19 +30,26 @@ export class BackupCreationWorker {
 			const readiness = await this.readiness.check();
 			if (!readiness.ready || !readiness.keyFingerprint) throw new BackupCreationError("not_ready");
 			const result = await this.artifacts.create(attempt.id, attempt.startedAt, readiness.keyFingerprint);
-			try { await this.attempts.succeed(attempt.id, result); }
-			catch {
+			try {
+				await this.attempts.succeed(attempt.id, result);
+			} catch {
 				let persisted;
-				try { persisted = await this.attempts.find(attempt.id); }
-				catch { throw new BackupCreationError("finalization_failed"); }
+				try {
+					persisted = await this.attempts.find(attempt.id);
+				} catch {
+					throw new BackupCreationError("finalization_failed");
+				}
 				if (persisted?.state === "succeeded") return;
 				await this.artifacts.remove(attempt.id);
 				throw new BackupCreationError("finalization_failed");
 			}
 		} catch (error) {
 			const code = error instanceof BackupCreationError ? error.code : "finalization_failed";
-			try { await this.attempts.fail(attempt.id, code); }
-			catch { console.error("Backup attempt outcome could not be recorded", { attemptId: attempt.id, code }); }
+			try {
+				await this.attempts.fail(attempt.id, code);
+			} catch {
+				console.error("Backup attempt outcome could not be recorded", { attemptId: attempt.id, code });
+			}
 		}
 	}
 }

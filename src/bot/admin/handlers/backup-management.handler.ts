@@ -17,11 +17,16 @@ const issueText: Record<BackupReadinessIssue, string> = {
 };
 
 const failureText: Record<BackupFailureCode, string> = {
-	not_ready: "پیش‌نیازهای ایجاد فراهم نیست.", configuration: "تنظیمات میزبان معتبر نیست.",
-	storage_limit: "ظرفیت محل نگهداری کافی نیست.", artifact_limit: "اندازهٔ فایل از حد مجاز گذشت.",
-	free_space: "فضای آزاد دیسک کافی نیست.", timeout: "مهلت ایجاد به پایان رسید.",
-	export_failed: "تهیهٔ دادهٔ پایگاه داده ناموفق بود.", encryption_failed: "رمزگذاری ناموفق بود.",
-	incomplete_output: "فایل کامل تولید نشد.", finalization_failed: "ثبت نهایی پشتیبان ناموفق بود.",
+	not_ready: "پیش‌نیازهای ایجاد فراهم نیست.",
+	configuration: "تنظیمات میزبان معتبر نیست.",
+	storage_limit: "ظرفیت محل نگهداری کافی نیست.",
+	artifact_limit: "اندازهٔ فایل از حد مجاز گذشت.",
+	free_space: "فضای آزاد دیسک کافی نیست.",
+	timeout: "مهلت ایجاد به پایان رسید.",
+	export_failed: "تهیهٔ دادهٔ پایگاه داده ناموفق بود.",
+	encryption_failed: "رمزگذاری ناموفق بود.",
+	incomplete_output: "فایل کامل تولید نشد.",
+	finalization_failed: "ثبت نهایی پشتیبان ناموفق بود.",
 };
 
 function safeFailure(code: string | null): string {
@@ -51,8 +56,12 @@ function formatStatus(status: BackupManagementStatus): string {
 }
 
 function controls(): InlineKeyboard {
-	return new InlineKeyboard().text("🗄️ پشتیبان اکنون", "backup:now").row()
-		.text("🔄 تازه‌سازی", "backup:refresh").row().text("🔙 بازگشت", "backup:back");
+	return new InlineKeyboard()
+		.text("🗄️ پشتیبان اکنون", "backup:now")
+		.row()
+		.text("🔄 تازه‌سازی", "backup:refresh")
+		.row()
+		.text("🔙 بازگشت", "backup:back");
 }
 
 export async function backupNow(ctx: Context, service: BackupManagementService): Promise<void> {
@@ -61,7 +70,9 @@ export async function backupNow(ctx: Context, service: BackupManagementService):
 		if (!actor) return;
 		const { attempt, created } = await service.backupNow(BigInt(actor));
 		await ctx.answerCallbackQuery({ text: created ? "ایجاد پشتیبان آغاز شد." : "ایجاد پشتیبان در حال اجرا است." });
-		await ctx.editMessageText(`${formatStatus(await service.getStatus())}\n\nشناسهٔ تلاش: ${attempt.id}`, { reply_markup: controls() });
+		await ctx.editMessageText(`${formatStatus(await service.getStatus())}\n\nشناسهٔ تلاش: ${attempt.id}`, {
+			reply_markup: controls(),
+		});
 	} catch {
 		await ctx.answerCallbackQuery({ text: "درخواست پشتیبان فعلاً ممکن نیست.", show_alert: true });
 	}
