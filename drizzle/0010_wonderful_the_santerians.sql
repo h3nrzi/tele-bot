@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "backup_one_active_attempt" ON "backup_attempts" USING btree ("state") WHERE "backup_attempts"."state" = 'active';

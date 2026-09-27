@@ -36,7 +36,7 @@ import type { WallexClient } from "@/modules/wallex/wallex.client.interface";
 import { BaselineRateSyncWorker } from "@/modules/exchange-rate/baseline-rate-sync.worker";
 import { TOKENS } from "@/core/di/tokens";
 import { BackupManagementService } from "@/modules/database-backup/backup-management.service";
-import { showBackupManagement, closeBackupManagement } from "@/bot/admin/handlers/backup-management.handler";
+import { showBackupManagement, closeBackupManagement, backupNow } from "@/bot/admin/handlers/backup-management.handler";
 import { ADMIN_BACKUP_MENU_LABEL } from "@/bot/keyboards/menu.keyboards";
 
 import { TopUpService } from "@/modules/top-up/top-up.service";
@@ -144,6 +144,9 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	});
 	composer.callbackQuery("backup:refresh", ...backupAccess, async (ctx) => {
 		if (backupManagementService) await showBackupManagement(ctx, backupManagementService, true);
+	});
+	composer.callbackQuery("backup:now", ...backupAccess, async (ctx) => {
+		if (backupManagementService) await backupNow(ctx, backupManagementService);
 	});
 	composer.callbackQuery("backup:back", ...backupAccess, async (ctx) => {
 		await closeBackupManagement(ctx);

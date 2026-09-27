@@ -1,0 +1,89 @@
+import { and, desc, eq } from "drizzle-orm";
+import { inject, injectable } from "tsyringe";
+import type { DbClient } from "@/core/database/client";
+import { TOKENS } from "@/core/di/tokens";
+import { backupActionAudits, backupAttempts, type BackupAttempt } from "./backup-attempt.schema";
+
+export interface CompletedBackup {
+	artifactBytes: number;
+	artifactSha256: string;
+	manifestSha256: string;
+	keyFingerprint: string;
+	manifest: unknown;
+}
+
+export interface BackupAttemptRepository {
+	requestManual(actor: bigint): Promise<{ attempt: BackupAttempt; created: boolean }>;
+	find(id: string): Promise<BackupAttempt | null>;
+	active(): Promise<BackupAttempt | null>;
+	lastSuccess(): Promise<BackupAttempt | null>;
+	lastFailure(): Promise<BackupAttempt | null>;
+	succeed(id: string, result: CompletedBackup): Promise<void>;
+	fail(id: string, failureCode: string): Promise<void>;
+}
+
+@injectable()
+export class DrizzleBackupAttemptRepository implements BackupAttemptRepository {
+	constructor(@inject(TOKENS.DbClient) private readonly db: DbClient) {}
+
+	public async requestManual(actor: bigint): Promise<{ attempt: BackupAttempt; created: boolean }> {
+		for (let retry = 0; retry < 3; retry++) {
+			const result = await this.db.transaction(async (tx) => {
+				const [created] = await tx.insert(backupAttempts)
+					.values({ requestedByAdminTelegramId: actor })
+					.onConflictDoNothing()
+					.returning();
+				const [active] = created ? [created] : await tx.select().from(backupAttempts)
+					.where(eq(backupAttempts.state, "active")).limit(1);
+				if (!active) return null;
+				await tx.insert(backupActionAudits).values({
+					actorAdminTelegramId: actor,
+					action: "backup_now",
+					outcome: created ? "started" : "already_active",
+					attemptId: active.id,
+				});
+				return { attempt: active, created: !!created };
+			});
+			if (result) return result;
+		}
+		throw new Error("Active backup attempt is unavailable");
+	}
+
+	public async active(): Promise<BackupAttempt | null> {
+		const [attempt] = await this.db.select().from(backupAttempts).where(eq(backupAttempts.state, "active")).limit(1);
+		return attempt ?? null;
+	}
+
+	public async find(id: string): Promise<BackupAttempt | null> {
+		const [attempt] = await this.db.select().from(backupAttempts).where(eq(backupAttempts.id, id)).limit(1);
+		return attempt ?? null;
+	}
+
+	public async lastSuccess(): Promise<BackupAttempt | null> {
+		const [attempt] = await this.db.select().from(backupAttempts)
+			.where(eq(backupAttempts.state, "succeeded")).orderBy(desc(backupAttempts.completedAt)).limit(1);
+		return attempt ?? null;
+	}
+
+	public async lastFailure(): Promise<BackupAttempt | null> {
+		const [attempt] = await this.db.select().from(backupAttempts)
+			.where(eq(backupAttempts.state, "failed")).orderBy(desc(backupAttempts.completedAt)).limit(1);
+		return attempt ?? null;
+	}
+
+	public async succeed(id: string, result: CompletedBackup): Promise<void> {
+		const rows = await this.db.update(backupAttempts).set({
+			state: "succeeded", completedAt: new Date(), artifactAvailable: true,
+			artifactBytes: result.artifactBytes, artifactSha256: result.artifactSha256,
+			manifestSha256: result.manifestSha256, keyFingerprint: result.keyFingerprint,
+			manifest: result.manifest,
+		}).where(and(eq(backupAttempts.id, id), eq(backupAttempts.state, "active"))).returning({ id: backupAttempts.id });
+		if (rows.length !== 1) throw new Error("Backup attempt could not be finalized");
+	}
+
+	public async fail(id: string, failureCode: string): Promise<void> {
+		await this.db.update(backupAttempts).set({
+			state: "failed", completedAt: new Date(), failureCode,
+		}).where(and(eq(backupAttempts.id, id), eq(backupAttempts.state, "active")));
+	}
+}

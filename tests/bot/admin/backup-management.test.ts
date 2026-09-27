@@ -7,6 +7,7 @@ import { createBot } from "@/bot/bot";
 import { createMockFetch } from "@tests/helpers/mock-context";
 import type { MockAnsweredCallbackQuery, MockEditedMessage } from "@tests/helpers/mock-context";
 import type { BackupReadinessProbe } from "@/modules/database-backup/backup-readiness";
+import { BackupCreationWorker } from "@/modules/database-backup/backup-creation.worker";
 import type { UserFromGetMe } from "grammy/types";
 
 const testUrl = process.env.TEST_DATABASE_URL;
@@ -54,7 +55,7 @@ describe("Backup Management Telegram boundary", () => {
 	let bot: ReturnType<typeof createBot>;
 
 	beforeEach(async () => {
-		await connection.pool.query("TRUNCATE TABLE backup_settings");
+		await connection.pool.query("TRUNCATE TABLE backup_settings, backup_action_audits, backup_attempts CASCADE");
 		replies.length = 0;
 		edits.length = 0;
 		answers.length = 0;
@@ -115,9 +116,23 @@ describe("Backup Management Telegram boundary", () => {
 		await sendText(admin, -1001, "supergroup", "/backups");
 		await sendCallback(buyer, buyer, "private", "backup:refresh");
 		await sendCallback(admin, -1001, "supergroup", "backup:refresh");
+		await sendCallback(buyer, buyer, "private", "backup:now");
+		await sendCallback(admin, -1001, "supergroup", "backup:now");
 		expect(replies).toHaveLength(0);
 		expect(edits).toHaveLength(0);
 		expect(answers).toHaveLength(0);
+	});
+
+	it("starts Backup Now without confirmation and records a safe readiness failure", async () => {
+		await sendCallback(admin, admin, "private", "backup:now");
+		await container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).drain();
+		expect(answers).toHaveLength(1);
+		expect(edits.at(-1)?.text).toContain("شناسهٔ تلاش");
+		const attempts = await connection.pool.query("SELECT origin, state, failure_code FROM backup_attempts");
+		expect(attempts.rows).toHaveLength(1);
+		expect(attempts.rows[0]).toMatchObject({ origin: "manual", failure_code: "not_ready" });
+		const audits = await connection.pool.query("SELECT action, outcome, actor_admin_telegram_id FROM backup_action_audits");
+		expect(audits.rows).toMatchObject([{ action: "backup_now", outcome: "started", actor_admin_telegram_id: String(admin) }]);
 	});
 
 	it("reauthorizes refresh and returns to the Admin menu", async () => {

@@ -47,4 +47,7 @@ export const TOKENS = {
 	BackupSettingsRepository: Symbol("BackupSettingsRepository"),
 	BackupReadinessProbe: Symbol("BackupReadinessProbe"),
 	BackupManagementService: Symbol("BackupManagementService"),
+	BackupAttemptRepository: Symbol("BackupAttemptRepository"),
+	BackupArtifactCreator: Symbol("BackupArtifactCreator"),
+	BackupCreationWorker: Symbol("BackupCreationWorker"),
 } as const;
