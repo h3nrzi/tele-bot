@@ -4,7 +4,7 @@ import type {
 	BackupManagementStatus,
 } from "@/modules/database-backup/backup-management.service";
 import type { BackupReadinessIssue } from "@/modules/database-backup/backup-readiness";
-import { getAdminMainMenuKeyboard } from "@/bot/keyboards/menu.keyboards";
+import { ADMIN_BACKUP_MENU_LABEL, getAdminMainMenuKeyboard } from "@/bot/keyboards/menu.keyboards";
 
 const issueText: Record<BackupReadinessIssue, string> = {
 	storage_unconfigured: "مسیر نگهداری پشتیبان تنظیم نشده است.",
@@ -19,7 +19,7 @@ function formatStatus(status: BackupManagementStatus): string {
 		? "آماده"
 		: `آماده نیست:\n${status.readiness.issues.map((issue) => `• ${issueText[issue]}`).join("\n")}`;
 	return [
-		"🗄️ مدیریت پشتیبان پایگاه داده",
+		ADMIN_BACKUP_MENU_LABEL,
 		"",
 		`پشتیبان‌گیری خودکار: ${status.settings.enabled ? "روشن" : "خاموش"}`,
 		`فاصلهٔ اجرا: ${status.settings.intervalMinutes} دقیقه`,

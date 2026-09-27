@@ -37,6 +37,7 @@ import { BaselineRateSyncWorker } from "@/modules/exchange-rate/baseline-rate-sy
 import { TOKENS } from "@/core/di/tokens";
 import { BackupManagementService } from "@/modules/database-backup/backup-management.service";
 import { showBackupManagement, closeBackupManagement } from "@/bot/admin/handlers/backup-management.handler";
+import { ADMIN_BACKUP_MENU_LABEL } from "@/bot/keyboards/menu.keyboards";
 
 import { TopUpService } from "@/modules/top-up/top-up.service";
 import { CatalogService } from "@/modules/catalog/catalog.service";
@@ -87,10 +88,13 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	});
 	const container = options?.container;
 	const backupManagementService = options?.backupManagementService ?? container?.resolve(BackupManagementService);
-	const backupAccess = [adminAuth, async (ctx: BotContext, next: () => Promise<void>) => {
-		if (ctx.chat?.type !== "private" || ctx.chat.id !== ctx.from?.id) return;
-		await next();
-	}] as const;
+	const backupAccess = [
+		adminAuth,
+		async (ctx: BotContext, next: () => Promise<void>) => {
+			if (ctx.chat?.type !== "private" || ctx.chat.id !== ctx.from?.id) return;
+			await next();
+		},
+	] as const;
 
 	const exchangeRateService = options?.exchangeRateService ?? container?.resolve(ExchangeRateService);
 	const exchangeRateConfigService =
@@ -135,7 +139,7 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	composer.command("backups", ...backupAccess, async (ctx) => {
 		if (backupManagementService) await showBackupManagement(ctx, backupManagementService);
 	});
-	composer.hears("🗄️ مدیریت پشتیبان پایگاه داده", ...backupAccess, async (ctx) => {
+	composer.hears(ADMIN_BACKUP_MENU_LABEL, ...backupAccess, async (ctx) => {
 		if (backupManagementService) await showBackupManagement(ctx, backupManagementService);
 	});
 	composer.callbackQuery("backup:refresh", ...backupAccess, async (ctx) => {
