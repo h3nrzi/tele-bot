@@ -35,6 +35,8 @@ import { ExchangeRateConfigService } from "@/modules/exchange-rate/services/exch
 import type { WallexClient } from "@/modules/wallex/wallex.client.interface";
 import { BaselineRateSyncWorker } from "@/modules/exchange-rate/baseline-rate-sync.worker";
 import { TOKENS } from "@/core/di/tokens";
+import { BackupManagementService } from "@/modules/database-backup/backup-management.service";
+import { showBackupManagement, closeBackupManagement } from "@/bot/admin/handlers/backup-management.handler";
 
 import { TopUpService } from "@/modules/top-up/top-up.service";
 import { CatalogService } from "@/modules/catalog/catalog.service";
@@ -53,6 +55,7 @@ export interface AdminComposerOptions {
 	wallexClient?: WallexClient | undefined;
 	syncWorker?: BaselineRateSyncWorker | undefined;
 	adminIds?: string | Set<bigint> | undefined;
+	backupManagementService?: BackupManagementService | undefined;
 }
 
 /**
@@ -83,6 +86,11 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 		adminIds: options?.adminIds,
 	});
 	const container = options?.container;
+	const backupManagementService = options?.backupManagementService ?? container?.resolve(BackupManagementService);
+	const backupAccess = [adminAuth, async (ctx: BotContext, next: () => Promise<void>) => {
+		if (ctx.chat?.type !== "private" || ctx.chat.id !== ctx.from?.id) return;
+		await next();
+	}] as const;
 
 	const exchangeRateService = options?.exchangeRateService ?? container?.resolve(ExchangeRateService);
 	const exchangeRateConfigService =
@@ -124,6 +132,19 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	}
 
 	// Admin Commands
+	composer.command("backups", ...backupAccess, async (ctx) => {
+		if (backupManagementService) await showBackupManagement(ctx, backupManagementService);
+	});
+	composer.hears("🗄️ مدیریت پشتیبان پایگاه داده", ...backupAccess, async (ctx) => {
+		if (backupManagementService) await showBackupManagement(ctx, backupManagementService);
+	});
+	composer.callbackQuery("backup:refresh", ...backupAccess, async (ctx) => {
+		if (backupManagementService) await showBackupManagement(ctx, backupManagementService, true);
+	});
+	composer.callbackQuery("backup:back", ...backupAccess, async (ctx) => {
+		await closeBackupManagement(ctx);
+	});
+
 	composer.command("catalog", async (ctx) => {
 		await handleCatalogCommand(ctx, catalogService, {
 			adminIds: options?.adminIds,

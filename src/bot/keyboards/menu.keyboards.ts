@@ -23,6 +23,8 @@ export function getAdminMainMenuKeyboard(): Keyboard {
 		.row()
 		.text("⏳ درخواست‌های در انتظار")
 		.text("⚙️ تنظیمات نرخ ارز و حساب")
+		.row()
+		.text("🗄️ مدیریت پشتیبان پایگاه داده")
 		.resized();
 }
 

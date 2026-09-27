@@ -18,6 +18,7 @@ export const ADMIN_BOT_COMMANDS: BotCommand[] = [
 	{ command: "catalog", description: "📦 مدیریت آیتم‌های کاتالوگ" },
 	{ command: "orders", description: "📋 لیست سفارش‌های فعال در انتظار پردازش" },
 	{ command: "pending", description: "⏳ لیست درخواست‌های در انتظار تایید" },
+	{ command: "backups", description: "🗄️ مدیریت پشتیبان پایگاه داده" },
 	{
 		command: "setrate",
 		description: "✏️ تنظیم نرخ لحظه‌ای تبدیل ارز (ریال به دلار)",
