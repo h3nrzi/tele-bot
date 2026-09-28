@@ -3,6 +3,8 @@ import { inject, injectable } from "tsyringe";
 import type { DbClient } from "@/core/database/client";
 import { TOKENS } from "@/core/di/tokens";
 import { backupActionAudits, backupAttempts, type BackupAttempt } from "./backup-attempt.schema";
+import { parseAdminIds } from "@/bot/middleware/admin.middleware";
+import { backupDeliveries, backupDeliveryFiles } from "./backup-delivery.schema";
 
 export interface CompletedBackup {
 	artifactBytes: number;
@@ -116,21 +118,43 @@ export class DrizzleBackupAttemptRepository implements BackupAttemptRepository {
 	}
 
 	public async succeed(id: string, result: CompletedBackup): Promise<void> {
-		const rows = await this.db
-			.update(backupAttempts)
-			.set({
-				state: "succeeded",
-				completedAt: new Date(),
-				artifactAvailable: true,
-				artifactBytes: result.artifactBytes,
-				artifactSha256: result.artifactSha256,
-				manifestSha256: result.manifestSha256,
-				keyFingerprint: result.keyFingerprint,
-				manifest: result.manifest,
-			})
-			.where(and(eq(backupAttempts.id, id), eq(backupAttempts.state, "active")))
-			.returning({ id: backupAttempts.id });
-		if (rows.length !== 1) throw new Error("Backup attempt could not be finalized");
+		const manifest = result.manifest as { files?: { name: string }[] };
+		const names = [...(manifest.files?.map((file) => file.name) ?? []), `${id}.manifest.json`];
+		if (
+			names.length < 2 ||
+			new Set(names).size !== names.length ||
+			names.some((name) => !/^[a-zA-Z0-9._-]+$/.test(name))
+		) {
+			throw new Error("Invalid backup delivery files");
+		}
+		await this.db.transaction(async (tx) => {
+			const rows = await tx
+				.update(backupAttempts)
+				.set({
+					state: "succeeded",
+					completedAt: new Date(),
+					artifactAvailable: true,
+					artifactBytes: result.artifactBytes,
+					artifactSha256: result.artifactSha256,
+					manifestSha256: result.manifestSha256,
+					keyFingerprint: result.keyFingerprint,
+					manifest: result.manifest,
+				})
+				.where(and(eq(backupAttempts.id, id), eq(backupAttempts.state, "active")))
+				.returning({ id: backupAttempts.id });
+			if (rows.length !== 1) throw new Error("Backup attempt could not be finalized");
+			for (const adminId of parseAdminIds(process.env.ADMIN_IDS)) {
+				await tx.insert(backupDeliveries).values({ backupId: id, adminTelegramId: adminId });
+				await tx.insert(backupDeliveryFiles).values(
+					names.map((name, position) => ({
+						backupId: id,
+						adminTelegramId: adminId,
+						name,
+						position,
+					})),
+				);
+			}
+		});
 	}
 
 	public async fail(id: string, failureCode: string): Promise<void> {

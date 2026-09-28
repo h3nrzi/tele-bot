@@ -8,6 +8,7 @@ import { ExchangeRateConfigService } from "@/modules/exchange-rate/services/exch
 import { BaselineRateSyncWorker } from "@/modules/exchange-rate/baseline-rate-sync.worker";
 import { parseBotIdFromToken } from "@/core/shared/telegram.utils";
 import { BackupCreationWorker } from "@/modules/database-backup/backup-creation.worker";
+import { BackupDeliveryWorker, TelegramBackupFileSender } from "@/modules/database-backup/backup-delivery.worker";
 
 async function main(): Promise<void> {
 	const token = process.env.BOT_TOKEN;
@@ -23,6 +24,11 @@ async function main(): Promise<void> {
 	container.resolve(TOKENS.CredentialCryptoService);
 
 	const bot = createBot({ token, container });
+	const deliveryWorker = new BackupDeliveryWorker(
+		dbConnection.db,
+		new TelegramBackupFileSender(bot.api),
+		process.env.BACKUP_STORAGE_DIR ?? "",
+	);
 
 	const syncWorker = container.isRegistered(TOKENS.BaselineRateSyncWorker)
 		? container.resolve<BaselineRateSyncWorker>(TOKENS.BaselineRateSyncWorker)
@@ -49,8 +55,16 @@ async function main(): Promise<void> {
 		console.log("Stopping bot, workers, and closing database pool...");
 		syncWorker.stop();
 		try {
-			const [botResult, backupResult] = await Promise.allSettled([bot.stop(), backupWorker.shutdown()]);
-			if (backupResult.status === "rejected" || botResult.status === "rejected") {
+			const [botResult, backupResult, deliveryResult] = await Promise.allSettled([
+				bot.stop(),
+				backupWorker.shutdown(),
+				deliveryWorker.stop(),
+			]);
+			if (
+				backupResult.status === "rejected" ||
+				botResult.status === "rejected" ||
+				deliveryResult.status === "rejected"
+			) {
 				throw new Error("Worker or bot shutdown failed");
 			}
 			await dbConnection.pool.end();
@@ -83,6 +97,7 @@ async function main(): Promise<void> {
 
 	console.log("Setting up Telegram command menus and chat menu button...");
 	await setupBotCommands(bot.api, process.env.ADMIN_IDS);
+	deliveryWorker.start();
 
 	console.log("Starting Voltix with long polling...");
 	await bot.start({
