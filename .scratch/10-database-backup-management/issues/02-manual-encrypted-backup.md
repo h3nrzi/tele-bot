@@ -16,5 +16,6 @@
 - [x] Test public operations with real disposable PostgreSQL persistence and controlled effects, including concurrent requests, exporter/encryption failure, nonzero exits, incomplete output, failed finalization, limits, cleanup, and secret-free reporting. Prove healthy artifacts survive failed attempts; run relevant regressions. Full decrypt-and-restore verification is delivered by ticket 11.
 
 ### Recommended Model
+
 **Model:** GPT-6-Astra
 **Reason:** Coordinates database exclusion, streaming export and encryption, process failures, resource limits, and durable artifact finalization with high data-safety risk.

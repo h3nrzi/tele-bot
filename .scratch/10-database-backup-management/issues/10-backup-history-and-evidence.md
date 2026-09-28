@@ -15,5 +15,6 @@
 - [ ] Test pagination and private authorization at the Telegram boundary, and time-based event expiry, retained-artifact exceptions, operational-state preservation, indefinite audits, and summary correctness through public operations using controlled time and disposable PostgreSQL. Include relevant regressions; checksums never imply a successful restore test.
 
 ### Recommended Model
+
 **Model:** GPT-6-Sol
 **Reason:** Combines history UI, event expiry, retained summaries, and safe audits across persistence and Admin views; the contracts are already specified.

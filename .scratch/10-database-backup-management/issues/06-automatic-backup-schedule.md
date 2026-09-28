@@ -15,5 +15,6 @@
 - [ ] Test defaults/bounds, enable, interval changes, confirmed/cancelled disable, manual independence, cross-connection claims, and catch-up/coalescing using controlled time and real disposable PostgreSQL persistence. Add focused Persian conversation and reauthorization tests and relevant regressions. Tickets introducing retries must cover their interaction with disable and scheduling.
 
 ### Recommended Model
+
 **Model:** GPT-6-Sol
 **Reason:** Implements durable scheduling, coalescing, and Admin controls across the existing service and worker, with significant but well-specified state transitions.

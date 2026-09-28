@@ -17,5 +17,6 @@
 - [ ] Explain that checksums detect corruption but do not independently prove origin; retain the accepted trusted Bot-to-Admin delivery and age integrity model without adding signatures. Run relevant existing regressions and actual recovery checks; archive listing or fake adapter success alone is insufficient.
 
 ### Recommended Model
+
 **Model:** GPT-6-Astra
 **Reason:** Secure offline verification and reassembly, real decrypt-and-restore integration, key rotation, and recovery guidance span multiple systems with high failure impact.

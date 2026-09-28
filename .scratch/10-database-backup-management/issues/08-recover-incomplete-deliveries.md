@@ -15,5 +15,6 @@
 - [ ] Test partial recipient/file success, backoff and Telegram delays, permanent failure, fresh manual cycles, restart budgets, cross-connection claims, authorization changes, and unavailable artifacts against real disposable PostgreSQL with controlled time/effects. The policy must work over arbitrary required-file sets without depending on multipart generation; cover concrete multipart/retention interactions when those features are present and run relevant regressions.
 
 ### Recommended Model
+
 **Model:** GPT-6-Sol
 **Reason:** Extends durable delivery with bounded retries, manual recovery, authorization checks, and concurrent claims within an established architecture.

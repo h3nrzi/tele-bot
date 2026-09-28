@@ -1,97 +1,97 @@
 {
-  "version": "7",
-  "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1787585638348,
-      "tag": "0000_rapid_marvel_boy",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1787606753240,
-      "tag": "0001_lonely_clint_barton",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1787673905008,
-      "tag": "0002_pink_unus",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1787682705679,
-      "tag": "0003_bumpy_manta",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1787769532526,
-      "tag": "0004_clean_bug",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1788107821312,
-      "tag": "0005_friendly_tinkerer",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1788200000000,
-      "tag": "0006_wallex_otc_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1788300000000,
-      "tag": "0007_polymorphic_catalog_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1790532412654,
-      "tag": "0008_messy_black_cat",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1790542982997,
-      "tag": "0009_absurd_franklin_storm",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1790543026907,
-      "tag": "0010_wonderful_the_santerians",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1790592518604,
-      "tag": "0011_silent_blue_marvel",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1790592825056,
-      "tag": "0012_eminent_swarm",
-      "breakpoints": true
-    }
-  ]
+	"version": "7",
+	"dialect": "postgresql",
+	"entries": [
+		{
+			"idx": 0,
+			"version": "7",
+			"when": 1787585638348,
+			"tag": "0000_rapid_marvel_boy",
+			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "7",
+			"when": 1787606753240,
+			"tag": "0001_lonely_clint_barton",
+			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1787673905008,
+			"tag": "0002_pink_unus",
+			"breakpoints": true
+		},
+		{
+			"idx": 3,
+			"version": "7",
+			"when": 1787682705679,
+			"tag": "0003_bumpy_manta",
+			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "7",
+			"when": 1787769532526,
+			"tag": "0004_clean_bug",
+			"breakpoints": true
+		},
+		{
+			"idx": 5,
+			"version": "7",
+			"when": 1788107821312,
+			"tag": "0005_friendly_tinkerer",
+			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1788200000000,
+			"tag": "0006_wallex_otc_schema",
+			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "7",
+			"when": 1788300000000,
+			"tag": "0007_polymorphic_catalog_schema",
+			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1790532412654,
+			"tag": "0008_messy_black_cat",
+			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1790542982997,
+			"tag": "0009_absurd_franklin_storm",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1790543026907,
+			"tag": "0010_wonderful_the_santerians",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1790592518604,
+			"tag": "0011_silent_blue_marvel",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1790592825056,
+			"tag": "0012_eminent_swarm",
+			"breakpoints": true
+		}
+	]
 }

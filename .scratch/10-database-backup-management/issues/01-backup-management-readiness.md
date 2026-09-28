@@ -15,5 +15,6 @@
 - [x] Verify settings uniqueness and restart persistence against explicit disposable PostgreSQL targets, without falling back to the application database. Add focused Telegram tests for private Admin access, denied access, reauthorization, Persian controls, and secret-free failures; run relevant regressions.
 
 ### Recommended Model
+
 **Model:** GPT-6-Sol
 **Reason:** Establishes the service, persistence, and Admin UI foundation across several components, with manageable architecture and authorization requirements.

@@ -14,5 +14,6 @@
 - [x] Use explicit disposable PostgreSQL targets and multiple connections plus controlled child processes to test lost coordination, crashes before/after durable completion, orphan rejection, reconciliation, and shutdown deadlines. Assert no exporter overlap and no plaintext fallback; run relevant regressions.
 
 ### Recommended Model
+
 **Model:** GPT-6-Astra
 **Reason:** Crash reconciliation, process termination, lost database coordination, and overlap prevention require deep concurrency reasoning and careful failure testing.
