@@ -14,3 +14,7 @@
 - [x] Enforce host-configured defaults of a 10 GiB directory budget including temporary files, 1 GiB encrypted-artifact limit, 1 GiB minimum filesystem free space, and 30-minute creation timeout. Count actual storage consumption; limit failures terminate work, clean partial files, and preserve healthy backups without early deletion to make space.
 - [x] Show active state, last successful creation, safe failure/readiness information, and resource constraints separately from delivery and restore evidence. Audit Backup Now requests with actor, action, time, outcome, and safe relevant values; no secrets or backup contents.
 - [x] Test public operations with real disposable PostgreSQL persistence and controlled effects, including concurrent requests, exporter/encryption failure, nonzero exits, incomplete output, failed finalization, limits, cleanup, and secret-free reporting. Prove healthy artifacts survive failed attempts; run relevant regressions. Full decrypt-and-restore verification is delivered by ticket 11.
+
+### Recommended Model
+**Model:** GPT-6-Astra
+**Reason:** Coordinates database exclusion, streaming export and encryption, process failures, resource limits, and durable artifact finalization with high data-safety risk.

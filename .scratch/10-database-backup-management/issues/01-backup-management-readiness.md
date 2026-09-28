@@ -13,3 +13,7 @@
 - [x] Storage paths, keys, and resource limits remain host-controlled. Expose only safe explanations and the recovery-key fingerprint, never raw key configuration, connection strings, credentials, or unsafe process errors.
 - [x] Establish one Backup Management application-service boundary following existing service/repository, PostgreSQL/Drizzle, and dependency-injection conventions. Keep external effects behind narrow adapters; do not build a generic job platform or refactor unrelated modules.
 - [x] Verify settings uniqueness and restart persistence against explicit disposable PostgreSQL targets, without falling back to the application database. Add focused Telegram tests for private Admin access, denied access, reauthorization, Persian controls, and secret-free failures; run relevant regressions.
+
+### Recommended Model
+**Model:** GPT-6-Sol
+**Reason:** Establishes the service, persistence, and Admin UI foundation across several components, with manageable architecture and authorization requirements.

@@ -12,3 +12,7 @@
 - [x] Give creation up to 30 seconds to finish on graceful shutdown, then terminate remaining child processes and mark the attempt interrupted; a stuck exporter cannot block shutdown indefinitely.
 - [x] Handle database-unavailable failures with safe local operational evidence and reconciliation where possible. Never fabricate persisted success or relax artifact/process safety to obtain a history entry.
 - [x] Use explicit disposable PostgreSQL targets and multiple connections plus controlled child processes to test lost coordination, crashes before/after durable completion, orphan rejection, reconciliation, and shutdown deadlines. Assert no exporter overlap and no plaintext fallback; run relevant regressions.
+
+### Recommended Model
+**Model:** GPT-6-Astra
+**Reason:** Crash reconciliation, process termination, lost database coordination, and overlap prevention require deep concurrency reasoning and careful failure testing.

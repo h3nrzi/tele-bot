@@ -13,3 +13,7 @@
 - [ ] Before every retry, recheck current authorization and local artifact availability. Cancel removed Admins' pending work, do not backfill new Admins, and reject expired artifacts as unavailable. Disabling automatic creation must not stop delivery retries.
 - [ ] Audit manual retry requests with actor, time, outcome, and safe relevant values. Show complete, incomplete, failed, and unavailable states honestly; accept occasional duplicates only for ambiguous outcomes.
 - [ ] Test partial recipient/file success, backoff and Telegram delays, permanent failure, fresh manual cycles, restart budgets, cross-connection claims, authorization changes, and unavailable artifacts against real disposable PostgreSQL with controlled time/effects. The policy must work over arbitrary required-file sets without depending on multipart generation; cover concrete multipart/retention interactions when those features are present and run relevant regressions.
+
+### Recommended Model
+**Model:** GPT-6-Sol
+**Reason:** Extends durable delivery with bounded retries, manual recovery, authorization checks, and concurrent claims within an established architecture.

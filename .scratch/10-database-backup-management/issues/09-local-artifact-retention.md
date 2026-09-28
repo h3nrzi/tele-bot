@@ -12,3 +12,7 @@
 - [ ] Never delete Telegram messages/files during retention, expiry, or authorization removal. Do not delete healthy backups early solely to make room for a new attempt.
 - [ ] Show configured retention, expired/unavailable artifacts, and resource constraints preventing the target. Preserve metadata needed to manage retained artifacts and report last creation/delivery success.
 - [ ] Verify ordering, bounds, confirmed/cancelled reductions, failed-attempt non-displacement, expiry during delivery, unavailable retry, and preservation of Telegram copies using disposable PostgreSQL and controlled storage/delivery effects. Cover multipart artifacts and bounded retries when present; whichever ticket introduces an interaction completes its regression coverage. Run relevant regressions.
+
+### Recommended Model
+**Model:** GPT-6-Sol
+**Reason:** Coordinates retention policy, artifact deletion, delivery cancellation, and Admin confirmation, with regression risk across storage and delivery state.

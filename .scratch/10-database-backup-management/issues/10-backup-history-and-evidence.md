@@ -13,3 +13,7 @@
 - [ ] Expire detailed run/delivery events after 90 days while retaining identity, manifest/checksums, key fingerprint, creation outcome, and delivery summary for every retained artifact, including artifacts older than 90 days. Preserve state needed for pending operational work and minimal last-success/last-delivery reporting data.
 - [ ] Preserve safe Admin audits indefinitely, including actor, action, time, outcome, and relevant before/after values. Never expose raw keys, credentials, connection strings, backup contents, or unsafe child-process errors in history or audits.
 - [ ] Test pagination and private authorization at the Telegram boundary, and time-based event expiry, retained-artifact exceptions, operational-state preservation, indefinite audits, and summary correctness through public operations using controlled time and disposable PostgreSQL. Include relevant regressions; checksums never imply a successful restore test.
+
+### Recommended Model
+**Model:** GPT-6-Sol
+**Reason:** Combines history UI, event expiry, retained summaries, and safe audits across persistence and Admin views; the contracts are already specified.

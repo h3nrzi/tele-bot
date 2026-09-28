@@ -12,3 +12,7 @@
 - [ ] Notify currently authorized Admins privately on creation failure; while failure continues send at most one reminder per hour, and send a recovery notice after the first subsequent success. Persist outage/reminder state so restart cannot reset notification bounds.
 - [ ] Present safe failure and retry state through Admin status. Notification failures preserve operational state and produce safe local logs; database failures do not leak secrets or falsely imply persisted success.
 - [ ] Verify retry exhaustion, origin-specific disabling, retry/schedule collisions, newer-success cancellation, restart persistence, reminder bounds, recovery notices, and Telegram/database failure paths through public operations with controlled time, controlled notification effects, and real disposable PostgreSQL persistence; run relevant regressions.
+
+### Recommended Model
+**Model:** GPT-6-Sol
+**Reason:** Adds bounded retry and outage state to established scheduling and notification paths, requiring careful persistence and timing tests.

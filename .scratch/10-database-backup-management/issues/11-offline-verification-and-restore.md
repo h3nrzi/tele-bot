@@ -15,3 +15,7 @@
 - [ ] Verify wrong-key/decryption failure, corruption detection, and rotation: new artifacts use the new fingerprint while old artifacts retain their fingerprint and remain recoverable with the old key. Never use production private keys, live Admin sends, or application-database fallback in these tests.
 - [ ] Document an initial operator-performed off-host recovery drill and the evidence to record before production reliance. Do not claim the drill already happened, gate Telegram activation on it, or add automatic production decryption. Fixture restore success does not label future production artifacts restore-tested.
 - [ ] Explain that checksums detect corruption but do not independently prove origin; retain the accepted trusted Bot-to-Admin delivery and age integrity model without adding signatures. Run relevant existing regressions and actual recovery checks; archive listing or fake adapter success alone is insufficient.
+
+### Recommended Model
+**Model:** GPT-6-Astra
+**Reason:** Secure offline verification and reassembly, real decrypt-and-restore integration, key rotation, and recovery guidance span multiple systems with high failure impact.

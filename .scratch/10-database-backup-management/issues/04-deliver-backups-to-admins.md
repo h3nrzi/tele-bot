@@ -13,3 +13,7 @@
 - [ ] Resume pending delivery from persisted confirmations after restart without recreating the snapshot. A recipient failure does not invalidate creation or prevent other recipients receiving their copies. Ambiguous outcomes may cause occasional duplicate files; do not promise exactly-once delivery.
 - [ ] Show current per-Admin delivery outcomes and last backup completely delivered to at least one Admin separately from last successful creation. Keep delivered Telegram copies intact after authorization removal.
 - [ ] Verify delivery claims and restart behavior against real disposable PostgreSQL persistence with controlled Telegram effects and no live Admin sends. Cover partial file/recipient success, isolation, authorization changes, no backfill, timeouts, serialized uploads, and ambiguous outcomes; run relevant regressions. Bounded retry policy is delivered by ticket 08.
+
+### Recommended Model
+**Model:** GPT-6-Sol
+**Reason:** Adds durable per-recipient delivery and serialized Telegram uploads across several components, but follows the existing backup service and persistence boundaries.
