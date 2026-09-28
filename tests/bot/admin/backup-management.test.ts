@@ -8,6 +8,7 @@ import { createMockFetch } from "@tests/helpers/mock-context";
 import type { MockAnsweredCallbackQuery, MockEditedMessage } from "@tests/helpers/mock-context";
 import type { BackupReadinessProbe } from "@/modules/database-backup/backup-readiness";
 import { BackupCreationWorker } from "@/modules/database-backup/backup-creation.worker";
+import type { BackupArtifactCreator } from "@/modules/database-backup/backup-artifact";
 import type { UserFromGetMe } from "grammy/types";
 
 const testUrl = process.env.TEST_DATABASE_URL;
@@ -48,6 +49,14 @@ describe("Backup Management Telegram boundary", () => {
 		check: () => probeCheck(),
 	};
 	container.register(TOKENS.BackupReadinessProbe, { useValue: probe });
+	const artifacts: BackupArtifactCreator = {
+		prepare: async () => {},
+		create: async () => {
+			throw new Error("Creation should be blocked by readiness");
+		},
+		remove: async () => {},
+	};
+	container.register(TOKENS.BackupArtifactCreator, { useValue: artifacts });
 	const replies: string[] = [];
 	const edits: MockEditedMessage[] = [];
 	const answers: MockAnsweredCallbackQuery[] = [];

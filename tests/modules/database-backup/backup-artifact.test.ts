@@ -40,6 +40,32 @@ async function harness(dumpBody: string, ageBody = "cat") {
 }
 
 describe("encrypted artifact finalization", () => {
+	it("accepts completed files only when the persisted manifest and both checksums agree", async () => {
+		const storage = await harness("printf 'PGDMP-example'");
+		const id = "00000000-0000-4000-8000-000000000011";
+		const creator = new SystemBackupArtifactCreator();
+		const evidence = await creator.create(id, new Date(), keyFingerprint);
+		expect(await creator.verify(id, evidence)).toBe(true);
+		const reordered = Object.fromEntries(Object.entries(evidence.manifest as Record<string, unknown>).reverse());
+		expect(await creator.verify(id, { ...evidence, manifest: reordered })).toBe(true);
+		await writeFile(path.join(storage, `${id}.age`), "altered-output");
+		expect(await creator.verify(id, evidence)).toBe(false);
+	});
+
+	it("terminates an active exporter when interrupted and leaves no ciphertext", async () => {
+		const storage = await harness('echo $$ > "$BACKUP_STORAGE_DIR/exporter.pid"; sleep 20; printf "PGDMP-example"');
+		const creator = new SystemBackupArtifactCreator();
+		const id = "00000000-0000-4000-8000-000000000012";
+		const creation = creator.create(id, new Date(), keyFingerprint);
+		for (let i = 0; i < 100; i++) {
+			if ((await readdir(storage)).includes("exporter.pid")) break;
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		expect(await readdir(storage)).toContain("exporter.pid");
+		creator.stop("interrupted");
+		await expect(creation).rejects.toMatchObject({ code: "interrupted" });
+		expect(await readdir(storage)).toEqual(["exporter.pid"]);
+	});
 	it("streams a dump through the encryption process and writes independent checksummed metadata", async () => {
 		const storage = await harness("printf 'PGDMP-example'");
 		const id = "00000000-0000-4000-8000-000000000001";

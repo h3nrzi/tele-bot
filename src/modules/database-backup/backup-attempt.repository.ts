@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { inject, injectable } from "tsyringe";
 import type { DbClient } from "@/core/database/client";
 import { TOKENS } from "@/core/di/tokens";
@@ -13,11 +13,15 @@ export interface CompletedBackup {
 }
 
 export interface BackupAttemptRepository {
+	withRecoveryLock<T>(action: () => Promise<T>): Promise<T>;
 	requestManual(actor: bigint): Promise<{ attempt: BackupAttempt; created: boolean }>;
 	find(id: string): Promise<BackupAttempt | null>;
 	active(): Promise<BackupAttempt | null>;
+	interrupted(): Promise<BackupAttempt[]>;
 	lastSuccess(): Promise<BackupAttempt | null>;
 	lastFailure(): Promise<BackupAttempt | null>;
+	completed(): Promise<BackupAttempt[]>;
+	markUnavailable(id: string): Promise<void>;
 	succeed(id: string, result: CompletedBackup): Promise<void>;
 	fail(id: string, failureCode: string): Promise<void>;
 }
@@ -25,6 +29,13 @@ export interface BackupAttemptRepository {
 @injectable()
 export class DrizzleBackupAttemptRepository implements BackupAttemptRepository {
 	constructor(@inject(TOKENS.DbClient) private readonly db: DbClient) {}
+
+	public async withRecoveryLock<T>(action: () => Promise<T>): Promise<T> {
+		return this.db.transaction(async (tx) => {
+			await tx.execute(sql`SELECT pg_advisory_xact_lock(724802130149001::bigint)`);
+			return action();
+		});
+	}
 
 	public async requestManual(actor: bigint): Promise<{ attempt: BackupAttempt; created: boolean }> {
 		for (let retry = 0; retry < 3; retry++) {
@@ -56,6 +67,18 @@ export class DrizzleBackupAttemptRepository implements BackupAttemptRepository {
 		return attempt ?? null;
 	}
 
+	public async interrupted(): Promise<BackupAttempt[]> {
+		return this.db
+			.select()
+			.from(backupAttempts)
+			.where(
+				and(
+					eq(backupAttempts.state, "failed"),
+					sql`${backupAttempts.failureCode} IN ('interrupted', 'coordination_lost')`,
+				),
+			);
+	}
+
 	public async find(id: string): Promise<BackupAttempt | null> {
 		const [attempt] = await this.db.select().from(backupAttempts).where(eq(backupAttempts.id, id)).limit(1);
 		return attempt ?? null;
@@ -79,6 +102,17 @@ export class DrizzleBackupAttemptRepository implements BackupAttemptRepository {
 			.orderBy(desc(backupAttempts.completedAt))
 			.limit(1);
 		return attempt ?? null;
+	}
+
+	public async completed(): Promise<BackupAttempt[]> {
+		return this.db.select().from(backupAttempts).where(eq(backupAttempts.state, "succeeded"));
+	}
+
+	public async markUnavailable(id: string): Promise<void> {
+		await this.db
+			.update(backupAttempts)
+			.set({ artifactAvailable: false })
+			.where(and(eq(backupAttempts.id, id), eq(backupAttempts.state, "succeeded")));
 	}
 
 	public async succeed(id: string, result: CompletedBackup): Promise<void> {

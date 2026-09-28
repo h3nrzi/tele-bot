@@ -7,6 +7,7 @@ import { TOKENS } from "@/core/di/tokens";
 import { ExchangeRateConfigService } from "@/modules/exchange-rate/services/exchange-rate-config.service";
 import { BaselineRateSyncWorker } from "@/modules/exchange-rate/baseline-rate-sync.worker";
 import { parseBotIdFromToken } from "@/core/shared/telegram.utils";
+import { BackupCreationWorker } from "@/modules/database-backup/backup-creation.worker";
 
 async function main(): Promise<void> {
 	const token = process.env.BOT_TOKEN;
@@ -26,18 +27,39 @@ async function main(): Promise<void> {
 	const syncWorker = container.isRegistered(TOKENS.BaselineRateSyncWorker)
 		? container.resolve<BaselineRateSyncWorker>(TOKENS.BaselineRateSyncWorker)
 		: container.resolve(BaselineRateSyncWorker);
+	const backupWorker = container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker);
+	try {
+		await backupWorker.initialize();
+	} catch {
+		console.error(
+			"Database Backup recovery is unavailable; backup creation remains blocked until reconciliation succeeds",
+		);
+	}
 
 	const initialBotId = parseBotIdFromToken(token);
 	if (initialBotId) {
 		syncWorker.setBotTelegramId(initialBotId);
 	}
 
+	let shuttingDown = false;
 	const shutdown = async () => {
-		console.log("Stopping bot, sync worker, and closing database pool...");
+		if (shuttingDown) return;
+		shuttingDown = true;
+		const forcedExit = setTimeout(() => process.exit(1), 36_000);
+		console.log("Stopping bot, workers, and closing database pool...");
 		syncWorker.stop();
-		await bot.stop();
-		await dbConnection.pool.end();
-		process.exit(0);
+		try {
+			const [botResult, backupResult] = await Promise.allSettled([bot.stop(), backupWorker.shutdown()]);
+			if (backupResult.status === "rejected" || botResult.status === "rejected") {
+				throw new Error("Worker or bot shutdown failed");
+			}
+			await dbConnection.pool.end();
+			clearTimeout(forcedExit);
+			process.exit(0);
+		} catch {
+			console.error("Shutdown could not finish safely");
+			process.exit(1);
+		}
 	};
 
 	process.once("SIGINT", shutdown);

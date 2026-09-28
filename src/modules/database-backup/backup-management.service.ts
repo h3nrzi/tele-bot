@@ -30,8 +30,16 @@ export class BackupManagementService {
 	) {}
 
 	public async backupNow(actorAdminTelegramId: bigint): Promise<{ attempt: BackupAttempt; created: boolean }> {
+		await this.worker.initialize();
 		const result = await this.attempts.requestManual(actorAdminTelegramId);
-		if (result.created) this.worker.start(result.attempt);
+		if (result.created) {
+			try {
+				this.worker.start(result.attempt);
+			} catch (error) {
+				await this.attempts.fail(result.attempt.id, "interrupted");
+				throw error;
+			}
+		}
 		return result;
 	}
 

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabaseConnection } from "@/core/database/client";
 import { createAppContainer } from "@/core/di/container";
 import { TOKENS } from "@/core/di/tokens";
@@ -48,6 +48,213 @@ describe("manual Database Backup", () => {
 	afterAll(async () => {
 		await first.pool.end();
 		await second.pool.end();
+	});
+
+	it("serializes recovery across independent database connections", async () => {
+		const one = new DrizzleBackupAttemptRepository(first.db);
+		const two = new DrizzleBackupAttemptRepository(second.db);
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const order: string[] = [];
+		const firstRecovery = one.withRecoveryLock(async () => {
+			order.push("first entered");
+			await held;
+			order.push("first left");
+		});
+		while (order.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+		const secondRecovery = two.withRecoveryLock(async () => {
+			order.push("second entered");
+		});
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(order).toEqual(["first entered"]);
+		release();
+		await Promise.all([firstRecovery, secondRecovery]);
+		expect(order).toEqual(["first entered", "first left", "second entered"]);
+	});
+
+	it("reconciles an active attempt as interrupted without promoting an orphan artifact", async () => {
+		const repository = new DrizzleBackupAttemptRepository(first.db);
+		const active = (await repository.requestManual(101n)).attempt;
+		const removed: string[] = [];
+		const artifact: BackupArtifactCreator = {
+			prepare: async () => {},
+			create: async () => evidence,
+			remove: async (id) => {
+				removed.push(id);
+			},
+			verify: async () => true,
+		};
+		const container = app(second, artifact);
+		await container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).initialize();
+		expect(removed).toEqual([active.id]);
+		const status = await container.resolve(BackupManagementService).getStatus();
+		expect(status.activeCreation).toBeNull();
+		expect(status.lastSuccessfulCreation).toBeNull();
+		expect(status.lastFailedCreation).toMatchObject({ id: active.id, failureCode: "interrupted" });
+	});
+
+	it("retains durable success but marks a damaged artifact unavailable on restart", async () => {
+		const repository = new DrizzleBackupAttemptRepository(first.db);
+		const completed = (await repository.requestManual(101n)).attempt;
+		await repository.succeed(completed.id, evidence);
+		const artifact: BackupArtifactCreator = {
+			prepare: async () => {},
+			create: async () => evidence,
+			remove: async () => {},
+			verify: async () => false,
+		};
+		const container = app(second, artifact);
+		await container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).initialize();
+		const status = await container.resolve(BackupManagementService).getStatus();
+		expect(status.lastSuccessfulCreation).toMatchObject({
+			id: completed.id,
+			state: "succeeded",
+			artifactAvailable: false,
+		});
+	});
+
+	it("lets creation finish within the shutdown grace period", async () => {
+		let finish!: (value: CompletedBackup) => void;
+		const artifact: BackupArtifactCreator = {
+			create: () =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+			remove: async () => {},
+		};
+		const container = app(first, artifact);
+		const service = container.resolve(BackupManagementService);
+		const worker = container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker);
+		const { attempt } = await service.backupNow(101n);
+		while (!finish) await new Promise((resolve) => setTimeout(resolve, 1));
+		const shutdown = worker.shutdown(100);
+		finish(evidence);
+		await shutdown;
+		expect((await service.getStatus()).lastSuccessfulCreation?.id).toBe(attempt.id);
+	});
+
+	it("interrupts a creation that misses the shutdown deadline", async () => {
+		let rejectCreation!: (error: BackupCreationError) => void;
+		const artifact: BackupArtifactCreator = {
+			create: () =>
+				new Promise((_resolve, reject) => {
+					rejectCreation = reject;
+				}),
+			remove: async () => {},
+			stop: (reason) => rejectCreation(new BackupCreationError(reason)),
+		};
+		const container = app(first, artifact);
+		const service = container.resolve(BackupManagementService);
+		const worker = container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker);
+		const { attempt } = await service.backupNow(101n);
+		while (!rejectCreation) await new Promise((resolve) => setTimeout(resolve, 1));
+		await worker.shutdown(20);
+		expect((await service.getStatus()).lastFailedCreation).toMatchObject({
+			id: attempt.id,
+			failureCode: "interrupted",
+		});
+	});
+
+	it("bounds shutdown even when readiness never returns", async () => {
+		const stuck: BackupReadinessProbe = { check: () => new Promise(() => {}) };
+		const artifact: BackupArtifactCreator = {
+			create: async () => evidence,
+			remove: async () => {},
+		};
+		const container = app(first, artifact);
+		container.register(TOKENS.BackupReadinessProbe, { useValue: stuck });
+		const service = container.resolve(BackupManagementService);
+		const attempt = (await service.backupNow(101n)).attempt;
+		await expect(container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).shutdown(20, 40)).rejects.toThrow(
+			"deadline exceeded",
+		);
+		expect((await new DrizzleBackupAttemptRepository(first.db).find(attempt.id))?.failureCode).toBe("interrupted");
+	});
+
+	it("keeps safe local evidence when the database cannot record an outcome and reconciles later", async () => {
+		const real = new DrizzleBackupAttemptRepository(first.db);
+		const removed: string[] = [];
+		const artifact: BackupArtifactCreator = {
+			create: async () => evidence,
+			remove: async (id) => {
+				removed.push(id);
+			},
+		};
+		const unavailable: BackupAttemptRepository = {
+			withRecoveryLock: (action) => real.withRecoveryLock(action),
+			requestManual: (actor) => real.requestManual(actor),
+			find: async () => {
+				throw new Error("database unavailable with secret credentials");
+			},
+			active: () => real.active(),
+			interrupted: () => real.interrupted(),
+			lastSuccess: () => real.lastSuccess(),
+			lastFailure: () => real.lastFailure(),
+			completed: () => real.completed(),
+			markUnavailable: (id) => real.markUnavailable(id),
+			succeed: async () => {
+				throw new Error("database unavailable with secret credentials");
+			},
+			fail: async () => {
+				throw new Error("database unavailable with secret credentials");
+			},
+		};
+		const firstContainer = app(first, artifact);
+		firstContainer.register(TOKENS.BackupAttemptRepository, { useValue: unavailable });
+		const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const attempt = (await firstContainer.resolve(BackupManagementService).backupNow(101n)).attempt;
+			await firstContainer.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).drain();
+			expect(removed).toEqual([attempt.id]);
+			expect((await real.active())?.id).toBe(attempt.id);
+			expect(JSON.stringify(errorLog.mock.calls)).not.toContain("secret credentials");
+			const restarted = app(second, { ...artifact, prepare: async () => {} });
+			await restarted.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).initialize();
+			expect((await real.find(attempt.id))?.failureCode).toBe("interrupted");
+		} finally {
+			errorLog.mockRestore();
+		}
+	});
+
+	it("stops active creation when its database coordination is lost", async () => {
+		const real = new DrizzleBackupAttemptRepository(first.db);
+		let rejectCreation!: (error: BackupCreationError) => void;
+		const stopped: string[] = [];
+		const artifact: BackupArtifactCreator = {
+			create: () =>
+				new Promise((_resolve, reject) => {
+					rejectCreation = reject;
+				}),
+			remove: async () => {},
+			stop: (reason) => {
+				stopped.push(reason);
+				rejectCreation(new BackupCreationError(reason));
+			},
+		};
+		const lost: BackupAttemptRepository = {
+			withRecoveryLock: (action) => real.withRecoveryLock(action),
+			requestManual: (actor) => real.requestManual(actor),
+			find: async () => {
+				throw new Error("database connection lost");
+			},
+			active: () => real.active(),
+			interrupted: () => real.interrupted(),
+			lastSuccess: () => real.lastSuccess(),
+			lastFailure: () => real.lastFailure(),
+			completed: () => real.completed(),
+			markUnavailable: (id) => real.markUnavailable(id),
+			succeed: (id, result) => real.succeed(id, result),
+			fail: (id, code) => real.fail(id, code),
+		};
+		const container = app(first, artifact);
+		container.register(TOKENS.BackupAttemptRepository, { useValue: lost });
+		const service = container.resolve(BackupManagementService);
+		const attempt = (await service.backupNow(101n)).attempt;
+		await container.resolve<BackupCreationWorker>(TOKENS.BackupCreationWorker).drain();
+		expect(stopped).toContain("coordination_lost");
+		expect((await real.find(attempt.id))?.failureCode).toBe("coordination_lost");
 	});
 
 	it("returns one active attempt across connections and retains independent creation evidence", async () => {
@@ -139,11 +346,15 @@ describe("manual Database Backup", () => {
 		const container = app(first, artifact);
 		const real = new DrizzleBackupAttemptRepository(first.db);
 		const attempts: BackupAttemptRepository = {
+			withRecoveryLock: (action) => real.withRecoveryLock(action),
 			requestManual: (actor) => real.requestManual(actor),
 			find: (id) => real.find(id),
 			active: () => real.active(),
+			interrupted: () => real.interrupted(),
 			lastSuccess: () => real.lastSuccess(),
 			lastFailure: () => real.lastFailure(),
+			completed: () => real.completed(),
+			markUnavailable: (id) => real.markUnavailable(id),
 			succeed: async () => {
 				throw new Error("database write failed with secret credentials");
 			},

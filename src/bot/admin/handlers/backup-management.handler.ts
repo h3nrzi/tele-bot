@@ -27,6 +27,8 @@ const failureText: Record<BackupFailureCode, string> = {
 	encryption_failed: "رمزگذاری ناموفق بود.",
 	incomplete_output: "فایل کامل تولید نشد.",
 	finalization_failed: "ثبت نهایی پشتیبان ناموفق بود.",
+	interrupted: "ایجاد پشتیبان متوقف شد.",
+	coordination_lost: "ارتباط با پایگاه داده هنگام ایجاد قطع شد.",
 };
 
 function safeFailure(code: string | null): string {
@@ -45,7 +47,7 @@ function formatStatus(status: BackupManagementStatus): string {
 		`نگهداری محلی: ${status.settings.retentionCount} پشتیبان`,
 		"اجرای بعدی: تنظیم نشده",
 		`ایجاد فعال: ${status.activeCreation ? `${status.activeCreation.id} (${status.activeCreation.startedAt.toLocaleString("fa-IR")})` : "ندارد"}`,
-		`آخرین ایجاد موفق: ${status.lastSuccessfulCreation ? `${status.lastSuccessfulCreation.completedAt?.toLocaleString("fa-IR")} — ${status.lastSuccessfulCreation.id} (رمزگذاری و بررسی جمع کنترلی؛ بازیابی آزمایش نشده)` : "ندارد"}`,
+		`آخرین ایجاد موفق: ${status.lastSuccessfulCreation ? `${status.lastSuccessfulCreation.completedAt?.toLocaleString("fa-IR")} — ${status.lastSuccessfulCreation.id} (فایل محلی ${status.lastSuccessfulCreation.artifactAvailable ? "موجود" : "ناموجود"}؛ بازیابی آزمایش نشده)` : "ندارد"}`,
 		`آخرین خطای ایجاد: ${status.lastFailedCreation ? `${safeFailure(status.lastFailedCreation.failureCode)} (${status.lastFailedCreation.completedAt?.toLocaleString("fa-IR")})` : "ندارد"}`,
 		"آخرین ارسال کامل به ادمین: ندارد",
 		`آمادگی ایجاد: ${readiness}`,

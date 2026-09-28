@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { createReadStream, createWriteStream } from "node:fs";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { lstat, open, readdir, rename, rm, statfs } from "node:fs/promises";
+import { lstat, open, readFile, readdir, rename, rm, statfs } from "node:fs/promises";
 import path from "node:path";
 import type { CompletedBackup } from "./backup-attempt.repository";
+import { BackupExecutorLock } from "./backup-executor-lock";
 
 const execFileAsync = promisify(execFile);
 const GiB = 1024 ** 3;
@@ -21,7 +22,11 @@ export type BackupFailureCode =
 	| "export_failed"
 	| "encryption_failed"
 	| "incomplete_output"
-	| "finalization_failed";
+	| "finalization_failed"
+	| "interrupted"
+	| "coordination_lost";
+
+export type BackupStopReason = "interrupted" | "coordination_lost";
 
 export class BackupCreationError extends Error {
 	constructor(public readonly code: BackupFailureCode) {
@@ -68,6 +73,10 @@ export interface BackupManifest {
 export interface BackupArtifactCreator {
 	create(id: string, startedAt: Date, keyFingerprint: string): Promise<CompletedBackup>;
 	remove(id: string): Promise<void>;
+	prepare?(recoverOwnerless?: boolean): Promise<void>;
+	stop?(reason: BackupStopReason): void;
+	release?(): Promise<void>;
+	verify?(id: string, evidence: CompletedBackup): Promise<boolean>;
 }
 
 async function sha256(file: string, signal?: AbortSignal): Promise<string> {
@@ -85,7 +94,57 @@ async function syncDirectory(directory: string): Promise<void> {
 	}
 }
 
+function killChildGroup(child: ChildProcess | undefined): void {
+	if (!child?.pid) return;
+	try {
+		process.kill(-child.pid, "SIGKILL");
+	} catch {
+		// The process group has already stopped.
+	}
+}
+
 export class SystemBackupArtifactCreator implements BackupArtifactCreator {
+	private lock: BackupExecutorLock | null = null;
+	private prepared = false;
+	private stopCurrent: ((reason: BackupStopReason) => void) | null = null;
+
+	public async prepare(recoverOwnerless = false): Promise<void> {
+		if (this.prepared) return;
+		this.lock ??= new BackupExecutorLock(this.directory());
+		await this.lock.acquire(recoverOwnerless);
+		this.prepared = true;
+	}
+
+	public stop(reason: BackupStopReason): void {
+		this.stopCurrent?.(reason);
+	}
+
+	public async release(): Promise<void> {
+		await this.lock?.release();
+		this.prepared = false;
+	}
+
+	public async verify(id: string, evidence: CompletedBackup): Promise<boolean> {
+		try {
+			const directory = this.directory();
+			const manifestPath = path.join(directory, `${id}.manifest.json`);
+			const artifactPath = path.join(directory, `${id}.age`);
+			const manifest: unknown = JSON.parse(await readFile(manifestPath, "utf8"));
+			if (!isDeepStrictEqual(manifest, evidence.manifest)) return false;
+			if ((await sha256(manifestPath)) !== evidence.manifestSha256) return false;
+			const expected = manifest as BackupManifest;
+			if (expected.backupId !== id || expected.files?.length !== 1 || expected.files[0]?.name !== `${id}.age`)
+				return false;
+			if (expected.files[0].bytes !== evidence.artifactBytes || expected.files[0].sha256 !== evidence.artifactSha256)
+				return false;
+			if (expected.ciphertextSha256 !== evidence.artifactSha256 || expected.keyFingerprint !== evidence.keyFingerprint)
+				return false;
+			if ((await lstat(artifactPath)).size !== evidence.artifactBytes) return false;
+			return (await sha256(artifactPath)) === evidence.artifactSha256;
+		} catch {
+			return false;
+		}
+	}
 	private directory(): string {
 		const directory = process.env.BACKUP_STORAGE_DIR?.trim();
 		if (!directory) throw new BackupCreationError("not_ready");
@@ -118,6 +177,16 @@ export class SystemBackupArtifactCreator implements BackupArtifactCreator {
 	}
 
 	public async create(id: string, startedAt: Date, keyFingerprint: string): Promise<CompletedBackup> {
+		const temporaryLock = !this.prepared;
+		if (temporaryLock) await this.prepare();
+		try {
+			return await this.createLocked(id, startedAt, keyFingerprint);
+		} finally {
+			if (temporaryLock) await this.release();
+		}
+	}
+
+	private async createLocked(id: string, startedAt: Date, keyFingerprint: string): Promise<CompletedBackup> {
 		const directory = this.directory();
 		const limits = backupLimitsFromEnv();
 		const recipient = process.env.BACKUP_AGE_RECIPIENT?.trim();
@@ -147,17 +216,17 @@ export class SystemBackupArtifactCreator implements BackupArtifactCreator {
 		let manifestFile;
 		let dumpProcess: ChildProcess | undefined;
 		let ageProcess: ChildProcess | undefined;
-		let failure: BackupFailureCode | null = null;
+		let failure: BackupFailureCode | BackupStopReason | null = null;
 		const abort = new AbortController();
-		const stop = (code: BackupFailureCode) => {
+		const stop = (code: BackupFailureCode | BackupStopReason) => {
 			failure ??= code;
 			abort.abort();
-			dumpProcess?.kill("SIGKILL");
-			ageProcess?.kill("SIGKILL");
+			for (const child of [dumpProcess, ageProcess]) killChildGroup(child);
 		};
+		this.stopCurrent = stop;
 		const timeout = setTimeout(() => stop("timeout"), limits.timeoutMs);
 		const checkDeadline = () => {
-			if (failure === "timeout") throw new BackupCreationError("timeout");
+			if (failure) throw new BackupCreationError(failure);
 		};
 		try {
 			await this.checkStorage(directory, limits);
@@ -168,17 +237,33 @@ export class SystemBackupArtifactCreator implements BackupArtifactCreator {
 				execFileAsync("age", ["--version"], { timeout: 5000 }).then((r) => r.stdout.trim()),
 			]);
 			checkDeadline();
-			const dump = spawn("pg_dump", ["--format=custom", "--compress=6"], {
+			const closed = (child: ChildProcess): Promise<number | null> =>
+				new Promise((resolve) => {
+					child.once("error", () => resolve(null));
+					child.once("close", (code) => resolve(code));
+				});
+			const dump = spawn("/bin/sh", ["-c", "read gate || exit 1; exec pg_dump --format=custom --compress=6"], {
 				env: pgEnv,
-				stdio: ["ignore", "pipe", "ignore"],
-			});
-			const age = spawn("age", ["-r", recipient], {
 				stdio: ["pipe", "pipe", "ignore"],
+				detached: true,
 			});
+			const dumpDone = closed(dump);
 			dumpProcess = dump;
+			if (!dump.pid) throw new BackupCreationError("export_failed");
+			await this.lock!.trackChild(dump.pid);
+			if (failure) throw new BackupCreationError("finalization_failed");
+			const age = spawn("/bin/sh", ["-c", 'read gate <&3 || exit 1; exec age -r "$1"', "backup-age", recipient], {
+				stdio: ["pipe", "pipe", "ignore", "pipe"],
+				detached: true,
+			});
+			const ageDone = closed(age);
 			ageProcess = age;
+			if (!age.pid) throw new BackupCreationError("encryption_failed");
+			await this.lock!.trackChild(age.pid);
+			(age.stdio[3] as NodeJS.WritableStream).end("go\n");
 			if (!age.stdin || !age.stdout) throw new BackupCreationError("encryption_failed");
 			dump.stdout.pipe(age.stdin);
+			dump.stdin.end("go\n");
 			dump.stdout.on("error", () => stop("export_failed"));
 			age.stdin.on("error", () => stop("encryption_failed"));
 			let outputBytes = 0;
@@ -196,13 +281,6 @@ export class SystemBackupArtifactCreator implements BackupArtifactCreator {
 			).catch((error: unknown) => {
 				stop(error instanceof BackupCreationError ? error.code : "finalization_failed");
 			});
-			const closed = (child: ChildProcess): Promise<number | null> =>
-				new Promise((resolve) => {
-					child.once("error", () => resolve(null));
-					child.once("close", (code) => resolve(code));
-				});
-			const dumpDone = closed(dump);
-			const ageDone = closed(age);
 			const monitor = setInterval(() => {
 				void (async () => {
 					const size = (await file!.stat()).size;
@@ -266,10 +344,20 @@ export class SystemBackupArtifactCreator implements BackupArtifactCreator {
 			await manifestFile?.close().catch(() => {});
 			await this.remove(id).catch(() => {});
 			if (failure === "timeout") throw new BackupCreationError("timeout");
+			if (failure === "interrupted" || failure === "coordination_lost") throw new BackupCreationError(failure);
 			if (error instanceof BackupCreationError) throw error;
 			throw new BackupCreationError("finalization_failed");
 		} finally {
 			clearTimeout(timeout);
+			this.stopCurrent = null;
+			for (const child of [dumpProcess, ageProcess]) {
+				if (!child?.pid) continue;
+				if (child.exitCode === null && child.signalCode === null) {
+					killChildGroup(child);
+					await new Promise<void>((resolve) => child.once("close", () => resolve()));
+				}
+				await this.lock!.clearChild(child.pid);
+			}
 		}
 	}
 }
