@@ -102,16 +102,6 @@ _Avoid_: Profile, Dashboard, My Account
 The landing message of the Account Hub. Displays read-only Buyer identity (Telegram ID, username, registration date), Available Balance, an order status breakdown, and a Top-Up Request alert banner when an active Top-Up Request (`INITIATED` or `PENDING`) exists. Implemented as a single Telegram message with inline buttons that drill into Order History and Transaction History without replacing the main Reply Keyboard.
 _Avoid_: Account Card, Summary Card, Profile Page
 
-### Database Backup Management
-
-**Database Backup**:
-A recoverable copy of the marketplace database created automatically or at an Admin's request. Its creation outcome is independent of whether it has been delivered to Admins.
-_Avoid_: Export, Telegram Backup
-
-**Backup Delivery**:
-The delivery of a successful Database Backup to one authorized Admin through Telegram. A failed Backup Delivery does not make the Database Backup itself unsuccessful.
-_Avoid_: Backup Result, Backup Notification
-
 ### Wallex Integration
 
 **Rate Mode**:

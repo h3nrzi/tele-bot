@@ -7,6 +7,3 @@ export * from "@/modules/ledger/ledger.schema";
 export * from "@/modules/catalog/catalog.schema";
 export * from "@/modules/order/order.schema";
 export * from "@/modules/otc-purchase/otc-purchase.schema";
-export * from "@/modules/database-backup/backup-settings.schema";
-export * from "@/modules/database-backup/backup-attempt.schema";
-export * from "@/modules/database-backup/backup-delivery.schema";

@@ -57,41 +57,6 @@
 			"when": 1788300000000,
 			"tag": "0007_polymorphic_catalog_schema",
 			"breakpoints": true
-		},
-		{
-			"idx": 8,
-			"version": "7",
-			"when": 1790532412654,
-			"tag": "0008_messy_black_cat",
-			"breakpoints": true
-		},
-		{
-			"idx": 9,
-			"version": "7",
-			"when": 1790542982997,
-			"tag": "0009_absurd_franklin_storm",
-			"breakpoints": true
-		},
-		{
-			"idx": 10,
-			"version": "7",
-			"when": 1790543026907,
-			"tag": "0010_wonderful_the_santerians",
-			"breakpoints": true
-		},
-		{
-			"idx": 11,
-			"version": "7",
-			"when": 1790592518604,
-			"tag": "0011_silent_blue_marvel",
-			"breakpoints": true
-		},
-		{
-			"idx": 12,
-			"version": "7",
-			"when": 1790592825056,
-			"tag": "0012_eminent_swarm",
-			"breakpoints": true
 		}
 	]
 }

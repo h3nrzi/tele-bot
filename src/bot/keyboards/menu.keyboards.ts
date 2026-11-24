@@ -1,7 +1,5 @@
 import { Keyboard } from "grammy";
 
-export const ADMIN_BACKUP_MENU_LABEL = "🗄️ مدیریت پشتیبان پایگاه داده";
-
 export function getBuyerMainMenuKeyboard(): Keyboard {
 	return new Keyboard().text("🛍️ فروشگاه خدمات").text("👤 حساب کاربری").row().text("💳 مدیریت کیف پول").resized();
 }
@@ -25,8 +23,6 @@ export function getAdminMainMenuKeyboard(): Keyboard {
 		.row()
 		.text("⏳ درخواست‌های در انتظار")
 		.text("⚙️ تنظیمات نرخ ارز و حساب")
-		.row()
-		.text(ADMIN_BACKUP_MENU_LABEL)
 		.resized();
 }
 

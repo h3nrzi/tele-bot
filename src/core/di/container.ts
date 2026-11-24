@@ -13,7 +13,6 @@ import { registerCatalogModule } from "@/modules/catalog/catalog.module";
 import { registerOrderModule } from "@/modules/order/order.module";
 import { registerWallexModule } from "@/modules/wallex/wallex.module";
 import { registerOtcPurchaseModule } from "@/modules/otc-purchase/otc-purchase.module";
-import { registerDatabaseBackupModule } from "@/modules/database-backup/database-backup.module";
 import type { WallexClient } from "@/modules/wallex/wallex.client.interface";
 import type { WallexConfig } from "@/modules/wallex/wallex.config";
 import { CredentialCryptoService, type ICredentialCryptoService } from "@/core/crypto";
@@ -76,7 +75,6 @@ export function createAppContainer(options?: AppContainerOptions): DependencyCon
 	registerOrderModule(targetContainer);
 	registerWallexModule(targetContainer);
 	registerOtcPurchaseModule(targetContainer);
-	registerDatabaseBackupModule(targetContainer);
 
 	// 4. Client/Config/Service overrides
 	if (options?.wallexConfig) {

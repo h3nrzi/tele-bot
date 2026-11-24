@@ -44,10 +44,4 @@ export const TOKENS = {
 	BaselineRateSyncWorker: Symbol("BaselineRateSyncWorker"),
 	AutoSyncRateLock: Symbol("AutoSyncRateLock"),
 	ManualRateLock: Symbol("ManualRateLock"),
-	BackupSettingsRepository: Symbol("BackupSettingsRepository"),
-	BackupReadinessProbe: Symbol("BackupReadinessProbe"),
-	BackupManagementService: Symbol("BackupManagementService"),
-	BackupAttemptRepository: Symbol("BackupAttemptRepository"),
-	BackupArtifactCreator: Symbol("BackupArtifactCreator"),
-	BackupCreationWorker: Symbol("BackupCreationWorker"),
 } as const;
