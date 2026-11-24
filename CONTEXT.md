@@ -81,7 +81,7 @@ The data provided by a Buyer during the pre-placement conversation to satisfy th
 _Avoid_: Buyer Payload, Customer Data, Account Credentials
 
 **Fulfillment Strategy**:
-The mechanism used to execute and complete an Order (`ACTIVATION`, `PAYLOAD_DELIVERY`, or `AUTOMATED_PANEL`).
+The mechanism used to execute and complete an Order (`ACTIVATION`, `PAYLOAD_DELIVERY`, `AUTOMATED_PANEL`, or `PROVIDER_FULFILLMENT`).
 _Avoid_: Fulfillment Mode, Delivery Type, Service Mechanism
 
 **Delivery Content**:
@@ -123,3 +123,45 @@ _Avoid_: Fallback Rate, Sync Rate, Background Rate
 **OTC Purchase**:
 An automated Wallex OTC market buy of USDT triggered asynchronously after an Admin approves a Top-Up Request. Records the execution result (Wallex order ID, executed price, quantity, fees) or failure details. Progresses through the states: `PENDING → COMPLETED | FAILED`.
 _Avoid_: Wallex Order, Exchange Order, Trade
+
+### Multi-Provider Reseller Engine
+
+**Provider**:
+An external API-backed digital goods supplier integrated into the system as a reseller source. Each Provider has a unique slug (e.g. `PRODSELLER`, `PIXVERIFY`), an encrypted API key, a default Reseller Margin, and a Provider Balance threshold for alerts. Providers are configured by Admins and are entirely invisible to Buyers.
+_Avoid_: Supplier, Vendor, Source, API Partner
+
+**Provider Product**:
+A purchasable item exposed by a Provider's catalog API, cached locally to enable opt-in mapping by Admins. Holds the Provider's raw name, description, price, stock availability, and the provider-side product ID. Provider Products are never shown directly to Buyers.
+_Avoid_: Provider Item, External Product, API Product
+
+**Provider Catalog Mapping**:
+The Admin act of linking a Provider Product to a new Catalog Item. When a mapping is created, the system auto-creates a Catalog Item whose buyer-facing USD price is derived from the Provider Product's price plus the Reseller Margin. The Admin may override the display name and Delivery Template but not the pricing formula.
+_Avoid_: Product Link, Provider Binding, External Link
+
+**Reseller Margin**:
+The percentage markup applied to a Provider Product's raw price to derive the buyer-facing USD price on the resulting Catalog Item. Set as a default on the Provider and optionally overridden per Catalog Item at mapping time. Updated automatically whenever the Provider Product's price changes.
+_Avoid_: Markup, Spread, Fee, Commission (Spread is reserved for the Wallex context)
+
+**Provider Balance**:
+The USDT or credit balance held in the system's reseller account at a Provider, used to pay for Provider Product purchases on behalf of Buyers. Checked before every provider-side purchase. When it falls below the Provider's configured threshold, an alert is sent to all Admins. Never deducted from Buyer Wallets directly.
+_Avoid_: Reseller Wallet, API Credit, External Balance
+
+**Provider Fulfillment**:
+The Fulfillment Strategy (`PROVIDER_FULFILLMENT`) applied to all Catalog Items backed by a Provider Catalog Mapping. At runtime the system calls the Provider's purchase API; if the Provider responds with a job ID rather than immediate credentials, the order is held in `PROCESSING` and a Provider Poller resolves it.
+_Avoid_: API Fulfillment, Automated Fulfillment, External Fulfillment
+
+**Provider Poller**:
+The background cron worker that periodically queries Provider APIs for the status of in-flight async orders (e.g. ProdSeller email-activation products, PixVerify verification jobs). When a job reaches a terminal state (`success` or `failed`) the Poller transitions the Order to `FULFILLED` or `REJECTED` and triggers the appropriate wallet action and Buyer notification.
+_Avoid_: Polling Job, Status Checker, Background Worker
+
+**Provider Response Parser**:
+Per-provider code that decomposes the raw delivery payload returned by a Provider API into named fields (e.g. `email`, `password`, `totp`, `key`, `result_url`). The parsed fields are injected into the Delivery Template before the message is sent to the Buyer. Raw provider output never reaches the Buyer directly.
+_Avoid_: Payload Parser, Key Extractor, Output Mapper
+
+**Delivery Template**:
+A per-Catalog Item string containing `{{placeholder}}` variables (e.g. `{{email}}`, `{{password}}`, `{{key}}`) that the system populates with parsed Provider delivery fields before sending the fulfilment message to the Buyer. Defined by the Admin at mapping time and stored on the Catalog Item. Applies only to Catalog Items with `PROVIDER_FULFILLMENT` strategy.
+_Avoid_: Message Template, Delivery Format, Output Template
+
+**Provider Verification** (`PROVIDER_VERIFICATION`):
+A Catalog Item type for services where the Buyer supplies their own account credentials (email, password, TOTP secret) so that the Provider performs an action on that account on their behalf (e.g. activating a Google One subscription). Buyer Inputs of this type are encrypted at rest and purged immediately after the Order reaches a terminal state.
+_Avoid_: Account Activation Service, Credential-Based Service
