@@ -27,6 +27,14 @@ export const ADMIN_BOT_COMMANDS: BotCommand[] = [
 		command: "setcard",
 		description: "💳 تنظیم یا به‌روزرسانی کارت بانکی واریز",
 	},
+	{
+		command: "providers",
+		description: "🔌 وضعیت و موجودی ارائه‌دهندگان کالا",
+	},
+	{
+		command: "provider_balance",
+		description: "💰 بررسی موجودی زنده ارائه‌دهندگان",
+	},
 ];
 
 export async function setupBotCommands(api: Api, adminIdsSource?: string | Set<bigint>): Promise<void> {

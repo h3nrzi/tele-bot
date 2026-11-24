@@ -43,6 +43,7 @@ describe("Database Migrations", () => {
 		expect(tableNames).toContain("order_admin_notifications");
 		expect(tableNames).toContain("exchange_rate_config");
 		expect(tableNames).toContain("wallex_otc_purchases");
+		expect(tableNames).toContain("providers");
 	});
 
 	it("creates the users table with the required columns and types", async () => {
@@ -1219,5 +1220,110 @@ describe("Database Migrations", () => {
 			await pool.query(`ALTER TABLE top_up_requests ALTER COLUMN locked_irr_per_usd SET NOT NULL`);
 			await pool.query(`ALTER TABLE top_up_requests ALTER COLUMN rate_source SET NOT NULL`);
 		}
+	});
+
+	it("creates the provider_slug enum with all required values", async () => {
+		const res = await pool.query(`
+      SELECT e.enumlabel
+      FROM pg_type t
+      JOIN pg_enum e ON t.oid = e.enumtypid
+      WHERE t.typname = 'provider_slug'
+      ORDER BY e.enumsortorder
+    `);
+		const enumLabels = res.rows.map((row) => row.enumlabel);
+
+		expect(enumLabels).toEqual(["PRODSELLER", "PIXVERIFY"]);
+	});
+
+	it("creates the providers table with the required columns, types, defaults, and unique slug constraint", async () => {
+		const res = await pool.query(`
+      SELECT column_name, data_type, udt_name, is_nullable, column_default
+      FROM information_schema.columns
+      WHERE table_name = 'providers'
+    `);
+		const cols = Object.fromEntries(
+			res.rows.map((r) => [
+				r.column_name,
+				{
+					type: r.data_type,
+					udt: r.udt_name,
+					nullable: r.is_nullable,
+					default: r.column_default,
+				},
+			]),
+		);
+
+		expect(cols["id"]).toBeDefined();
+		expect(cols["id"].type).toBe("uuid");
+		expect(cols["id"].nullable).toBe("NO");
+
+		expect(cols["slug"]).toBeDefined();
+		expect(cols["slug"].type).toBe("USER-DEFINED");
+		expect(cols["slug"].udt).toBe("provider_slug");
+		expect(cols["slug"].nullable).toBe("NO");
+
+		expect(cols["name"]).toEqual({
+			type: "character varying",
+			udt: "varchar",
+			nullable: "NO",
+			default: null,
+		});
+
+		expect(cols["encrypted_api_key"]).toEqual({
+			type: "text",
+			udt: "text",
+			nullable: "NO",
+			default: null,
+		});
+
+		expect(cols["base_url"]).toEqual({
+			type: "character varying",
+			udt: "varchar",
+			nullable: "NO",
+			default: null,
+		});
+
+		expect(cols["default_margin_pct"]).toEqual({
+			type: "numeric",
+			udt: "numeric",
+			nullable: "NO",
+			default: null,
+		});
+
+		expect(cols["balance_threshold_usd"]).toEqual({
+			type: "numeric",
+			udt: "numeric",
+			nullable: "NO",
+			default: null,
+		});
+
+		expect(cols["rate_limit_rpm"]).toBeDefined();
+		expect(cols["rate_limit_rpm"].type).toBe("integer");
+		expect(cols["rate_limit_rpm"].nullable).toBe("NO");
+		expect(cols["rate_limit_rpm"].default).toBe("60");
+
+		expect(cols["is_enabled"]).toBeDefined();
+		expect(cols["is_enabled"].type).toBe("boolean");
+		expect(cols["is_enabled"].nullable).toBe("NO");
+		expect(cols["is_enabled"].default).toBe("true");
+
+		expect(cols["created_at"].type).toBe("timestamp with time zone");
+		expect(cols["created_at"].nullable).toBe("NO");
+		expect(cols["updated_at"].type).toBe("timestamp with time zone");
+		expect(cols["updated_at"].nullable).toBe("NO");
+
+		// Verify unique constraint on slug
+		const uniqueConstraints = await pool.query(`
+      SELECT tc.constraint_name, kcu.column_name
+      FROM information_schema.table_constraints tc
+      JOIN information_schema.key_column_usage kcu
+        ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+      WHERE tc.table_name = 'providers'
+        AND tc.constraint_type = 'UNIQUE'
+    `);
+
+		const uniqueCols = uniqueConstraints.rows.map((r) => r.column_name);
+		expect(uniqueCols).toContain("slug");
 	});
 });

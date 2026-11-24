@@ -10,12 +10,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** complete
 
-- [ ] Database schema includes the `providers` table and migrations apply cleanly.
-- [ ] Provider API keys are stored encrypted at rest with AES-256-GCM and decrypted seamlessly when making outbound requests.
-- [ ] Missing or corrupted encryption key/ciphertext fails safely with domain error.
-- [ ] `ProdSellerClient` fetches current balance from mock API, correctly handling network timeouts, invalid keys, and rate limits.
-- [ ] Admin running `/providers` or `/provider_balance` receives an overview of registered providers and live ProdSeller balance.
-- [ ] An alert warning is shown if the live balance is below `balanceThresholdUsd`.
-- [ ] All automated tests pass with comprehensive unit and integration coverage.
+- [x] Database schema includes the `providers` table and migrations apply cleanly.
+- [x] Provider API keys are stored encrypted at rest with AES-256-GCM and decrypted seamlessly when making outbound requests.
+- [x] Missing or corrupted encryption key/ciphertext fails safely with domain error.
+- [x] `ProdSellerClient` fetches current balance from mock API, correctly handling network timeouts, invalid keys, and rate limits.
+- [x] Admin running `/providers` or `/provider_balance` receives an overview of registered providers and live ProdSeller balance.
+- [x] An alert warning is shown if the live balance is below `balanceThresholdUsd`.
+- [x] All automated tests pass with comprehensive unit and integration coverage.

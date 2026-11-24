@@ -1,8 +1,10 @@
+import "reflect-metadata";
 import pg from "pg";
 import { createDatabaseConnection, type DbClient } from "@/core/database/client";
 import { applyMigrations } from "@/core/database/migrate";
 import { cleanDatabase } from "@/core/database/clean";
 import * as schema from "@/core/database/schema";
+import { CredentialCryptoService } from "@/core/crypto/credential-crypto.service";
 
 export interface SeedDatabaseOptions {
 	pool?: pg.Pool | undefined;
@@ -19,6 +21,7 @@ export interface SeedResult {
 	topUpRequestsCount: number;
 	ordersCount: number;
 	ledgerTransactionsCount: number;
+	providersCount?: number;
 	durationMs: number;
 }
 
@@ -376,6 +379,37 @@ export async function seedDatabase(options?: SeedDatabaseOptions): Promise<SeedR
 			},
 		]);
 
+		// 11. Seed ProdSeller Provider
+		const cryptoKey =
+			process.env.CREDENTIALS_ENCRYPTION_KEY ||
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+		let encryptedApiKey = "";
+		try {
+			const cryptoService = new CredentialCryptoService(cryptoKey);
+			encryptedApiKey = JSON.stringify(cryptoService.encrypt("psk_demo_seed_key_prodseller"));
+		} catch {
+			encryptedApiKey = JSON.stringify({
+				ciphertext: "00".repeat(32),
+				iv: "00".repeat(12),
+				tag: "00".repeat(16),
+			});
+		}
+
+		const providerRows = await db
+			.insert(schema.providers)
+			.values({
+				slug: "PRODSELLER",
+				name: "ProdSeller Wholesale",
+				encryptedApiKey,
+				baseUrl: "https://prodseller.com/v1",
+				defaultMarginPct: "20.00",
+				balanceThresholdUsd: "50.00",
+				rateLimitRpm: 60,
+				isEnabled: true,
+			})
+			.onConflictDoNothing()
+			.returning();
+
 		return {
 			bankAccountsCount: bankAccountsData.length,
 			exchangeRatesCount: exchangeRateData.length,
@@ -384,6 +418,7 @@ export async function seedDatabase(options?: SeedDatabaseOptions): Promise<SeedR
 			topUpRequestsCount: 2,
 			ordersCount: 2,
 			ledgerTransactionsCount: 3,
+			providersCount: providerRows.length,
 			durationMs: Date.now() - startTime,
 		};
 	} finally {

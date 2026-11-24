@@ -40,7 +40,12 @@ import { TopUpService } from "@/modules/top-up/top-up.service";
 import { CatalogService } from "@/modules/catalog/catalog.service";
 import { OrderService } from "@/modules/order/order.service";
 import { OtcPurchaseService } from "@/modules/otc-purchase/otc-purchase.service";
+import { ProviderService } from "@/modules/provider/provider.service";
 import { handleOtcRetryCallback } from "@/bot/admin/handlers/otc-retry.handler";
+import {
+	handleProvidersCommand,
+	handleProvidersRefreshCallback,
+} from "@/bot/admin/handlers/providers.handler";
 
 export interface AdminComposerOptions {
 	container?: DependencyContainer | undefined;
@@ -50,6 +55,7 @@ export interface AdminComposerOptions {
 	catalogService?: CatalogService | undefined;
 	orderService?: OrderService | undefined;
 	otcPurchaseService?: OtcPurchaseService | undefined;
+	providerService?: ProviderService | undefined;
 	wallexClient?: WallexClient | undefined;
 	syncWorker?: BaselineRateSyncWorker | undefined;
 	adminIds?: string | Set<bigint> | undefined;
@@ -98,6 +104,11 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 		(container?.isRegistered(TOKENS.OtcPurchaseService) || container?.isRegistered(OtcPurchaseService)
 			? container.resolve(OtcPurchaseService)
 			: undefined);
+	const providerService =
+		options?.providerService ??
+		(container?.isRegistered(TOKENS.ProviderService) || container?.isRegistered(ProviderService)
+			? container.resolve(ProviderService)
+			: undefined);
 
 	let wallexClient = options?.wallexClient;
 	if (!wallexClient && container && container.isRegistered(TOKENS.WallexClient)) {
@@ -133,6 +144,14 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	composer.command("orders", async (ctx) => {
 		if (orderService) {
 			await handleOrdersCommand(ctx, orderService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.command(["providers", "provider_balance"], async (ctx) => {
+		if (providerService) {
+			await handleProvidersCommand(ctx, providerService, {
 				adminIds: options?.adminIds,
 			});
 		}
@@ -349,6 +368,14 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 		if (orderService) {
 			await handleRejectOrderCallback(ctx, {
 				orderService,
+			});
+		}
+	});
+
+	composer.callbackQuery("providers:refresh", adminAuth, async (ctx) => {
+		if (providerService) {
+			await handleProvidersRefreshCallback(ctx, providerService, {
+				adminIds: options?.adminIds,
 			});
 		}
 	});
