@@ -142,6 +142,17 @@ describe("Database Seed and Clean Scripts", () => {
 		const statuses = orders.rows.map((o) => o.status);
 		expect(statuses).toContain("FULFILLED");
 		expect(statuses).toContain("PLACED");
+
+		// Verify providers (PRODSELLER and PIXVERIFY)
+		expect(seedResult.providersCount).toBe(2);
+		const providersRes = await pool.query("SELECT slug, base_url, encrypted_api_key FROM providers ORDER BY slug;");
+		expect(providersRes.rows.map((p) => p.slug)).toEqual(["PRODSELLER", "PIXVERIFY"]);
+		for (const row of providersRes.rows) {
+			const parsed = JSON.parse(row.encrypted_api_key);
+			expect(parsed.ciphertext).toBeDefined();
+			expect(parsed.iv).toBeDefined();
+			expect(parsed.tag).toBeDefined();
+		}
 	});
 
 	it("seedDatabase({ cleanFirst: true }) idempotently cleans and re-seeds without unique constraint conflicts", async () => {

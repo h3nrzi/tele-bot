@@ -5,5 +5,7 @@ export * from "./provider.repository.interface";
 export * from "./provider.repository";
 export * from "./provider.service";
 export * from "./provider.client.interface";
+export * from "./provider.registry";
 export * from "./provider.module";
 export * from "./clients/prodseller.client";
+export * from "./clients/pixverify.client";

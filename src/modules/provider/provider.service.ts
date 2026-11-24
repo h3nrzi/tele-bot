@@ -8,13 +8,12 @@ import type { ICredentialCryptoService, EncryptedCredential } from "@/core/crypt
 import type { Provider } from "@/modules/provider/provider.entity";
 import type { ProviderSlug } from "@/modules/provider/provider.schema";
 import type { ProviderClient } from "@/modules/provider/provider.client.interface";
-import { ProdSellerClient } from "@/modules/provider/clients/prodseller.client";
+import { ProviderRegistry } from "@/modules/provider/provider.registry";
 import type { UsdAmount } from "@/core/shared/money.vo";
 import {
 	DuplicateProviderSlugError,
 	ProviderCryptoError,
 	ProviderNotFoundError,
-	ProviderError,
 } from "@/modules/provider/provider.errors";
 
 export interface RegisterProviderDto {
@@ -50,6 +49,7 @@ export type ProviderClientFactory = (provider: Provider, decryptedApiKey: string
 @injectable()
 export class ProviderService {
 	private clientFactory?: ProviderClientFactory | undefined;
+	private readonly registry: ProviderRegistry;
 
 	constructor(
 		@inject(TOKENS.DbClient) private readonly db: DbClient,
@@ -57,7 +57,11 @@ export class ProviderService {
 		private readonly providerRepo: IProviderRepository<DbExecutor>,
 		@inject(TOKENS.CredentialCryptoService)
 		private readonly cryptoService?: ICredentialCryptoService,
-	) {}
+		@inject(TOKENS.ProviderRegistry)
+		providerRegistry?: ProviderRegistry,
+	) {
+		this.registry = providerRegistry ?? new ProviderRegistry();
+	}
 
 	/**
 	 * Allows overriding the client factory (e.g. for testing with mock clients or mock fetch).
@@ -178,25 +182,11 @@ export class ProviderService {
 	}
 
 	/**
-	 * Resolves a ProviderClient adapter instance for the given provider slug.
+	 * Resolves a ProviderClient adapter instance for the given provider slug via ProviderRegistry.
 	 */
 	public async getClient(slug: ProviderSlug | string, executor?: DbExecutor): Promise<ProviderClient> {
 		const provider = await this.getBySlugOrThrow(slug, executor);
-		const decryptedKey = this.getDecryptedApiKey(provider);
-
-		if (this.clientFactory) {
-			return this.clientFactory(provider, decryptedKey);
-		}
-
-		switch (provider.slug) {
-			case "PRODSELLER":
-				return new ProdSellerClient({
-					apiKey: decryptedKey,
-					baseUrl: provider.baseUrl,
-				});
-			default:
-				throw new ProviderError(`No client implementation available for provider '${provider.slug}'.`);
-		}
+		return this.buildClientForProvider(provider);
 	}
 
 	/**
@@ -204,8 +194,41 @@ export class ProviderService {
 	 */
 	public async getProviderOverview(slug: ProviderSlug | string, executor?: DbExecutor): Promise<ProviderOverview> {
 		const provider = await this.getBySlugOrThrow(slug, executor);
+		return this.fetchOverviewForProvider(provider);
+	}
+
+	/**
+	 * Retrieves operational overview and live balances concurrently across all registered providers.
+	 * Disabled providers are listed with their status without making outbound API calls.
+	 */
+	public async getProvidersOverview(executor?: DbExecutor): Promise<ProviderOverview[]> {
+		const allProviders = await this.listAll(executor);
+		return Promise.all(
+			allProviders.map((provider) => {
+				if (!provider.isEnabled) {
+					return Promise.resolve({ provider });
+				}
+				return this.fetchOverviewForProvider(provider);
+			}),
+		);
+	}
+
+	private buildClientForProvider(provider: Provider): ProviderClient {
+		const decryptedKey = this.getDecryptedApiKey(provider);
+
+		if (this.clientFactory) {
+			return this.clientFactory(provider, decryptedKey);
+		}
+
+		return this.registry.resolve(provider.slug, {
+			apiKey: decryptedKey,
+			baseUrl: provider.baseUrl,
+		});
+	}
+
+	private async fetchOverviewForProvider(provider: Provider): Promise<ProviderOverview> {
 		try {
-			const client = await this.getClient(provider.slug, executor);
+			const client = this.buildClientForProvider(provider);
 			const balance = await client.getBalance();
 			const isLow = provider.isBalanceLow(balance);
 			return {
@@ -220,38 +243,6 @@ export class ProviderService {
 				error: errorMessage,
 			};
 		}
-	}
-
-	/**
-	 * Retrieves operational overview and live balance across all registered providers.
-	 */
-	public async getProvidersOverview(executor?: DbExecutor): Promise<ProviderOverview[]> {
-		const allProviders = await this.listAll(executor);
-		return Promise.all(
-			allProviders.map(async (provider) => {
-				if (!provider.isEnabled) {
-					return {
-						provider,
-					};
-				}
-				try {
-					const client = await this.getClient(provider.slug, executor);
-					const balance = await client.getBalance();
-					const isLow = provider.isBalanceLow(balance);
-					return {
-						provider,
-						balance,
-						isLow,
-					};
-				} catch (error) {
-					const errorMessage = error instanceof Error ? error.message : String(error);
-					return {
-						provider,
-						error: errorMessage,
-					};
-				}
-			}),
-		);
 	}
 
 	private encryptApiKey(rawKey: string): string {

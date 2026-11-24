@@ -9,11 +9,11 @@
 
 **Blocked by:** 01 (Provider Data Model, Encrypted Key Storage & ProdSeller Client Adapter)
 
-**Status:** ready-for-agent
+**Status:** complete
 
-- [ ] `PixVerifyClient` integrates into the `ProviderClient` interface and successfully fetches balance from mock PixVerify API endpoints.
-- [ ] Outbound HTTP authentication headers and error mapping (401, 403, 429, 500) operate reliably.
-- [ ] `ProviderRegistry` resolves provider client instances dynamically by slug.
-- [ ] Admin `/providers` command lists both ProdSeller and PixVerify with their respective live balance and enabled status.
-- [ ] Low-balance threshold warning correctly flags any provider under its designated minimum balance.
-- [ ] Automated tests cover both clients and the multi-provider Admin Telegram command.
+- [x] `PixVerifyClient` integrates into the `ProviderClient` interface and successfully fetches balance from mock PixVerify API endpoints.
+- [x] Outbound HTTP authentication headers and error mapping (401, 403, 429, 500) operate reliably.
+- [x] `ProviderRegistry` resolves provider client instances dynamically by slug.
+- [x] Admin `/providers` command lists both ProdSeller and PixVerify with their respective live balance and enabled status.
+- [x] Low-balance threshold warning correctly flags any provider under its designated minimum balance.
+- [x] Automated tests cover both clients and the multi-provider Admin Telegram command.

@@ -379,36 +379,47 @@ export async function seedDatabase(options?: SeedDatabaseOptions): Promise<SeedR
 			},
 		]);
 
-		// 11. Seed ProdSeller Provider
+		// 11. Seed Providers (PRODSELLER & PIXVERIFY)
 		const cryptoKey =
-			process.env.CREDENTIALS_ENCRYPTION_KEY ||
-			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-		let encryptedApiKey = "";
-		try {
-			const cryptoService = new CredentialCryptoService(cryptoKey);
-			encryptedApiKey = JSON.stringify(cryptoService.encrypt("psk_demo_seed_key_prodseller"));
-		} catch {
-			encryptedApiKey = JSON.stringify({
-				ciphertext: "00".repeat(32),
-				iv: "00".repeat(12),
-				tag: "00".repeat(16),
-			});
-		}
+			process.env.CREDENTIALS_ENCRYPTION_KEY || "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-		const providerRows = await db
-			.insert(schema.providers)
-			.values({
+		const encryptSeedKey = (rawKey: string): string => {
+			try {
+				const cryptoService = new CredentialCryptoService(cryptoKey);
+				return JSON.stringify(cryptoService.encrypt(rawKey));
+			} catch {
+				return JSON.stringify({
+					ciphertext: "00".repeat(32),
+					iv: "00".repeat(12),
+					tag: "00".repeat(16),
+				});
+			}
+		};
+
+		const providerSeeds: schema.NewProviderSchema[] = [
+			{
 				slug: "PRODSELLER",
 				name: "ProdSeller Wholesale",
-				encryptedApiKey,
+				encryptedApiKey: encryptSeedKey("psk_demo_seed_key_prodseller"),
 				baseUrl: "https://prodseller.com/v1",
 				defaultMarginPct: "20.00",
 				balanceThresholdUsd: "50.00",
 				rateLimitRpm: 60,
 				isEnabled: true,
-			})
-			.onConflictDoNothing()
-			.returning();
+			},
+			{
+				slug: "PIXVERIFY",
+				name: "PixVerify",
+				encryptedApiKey: encryptSeedKey("pk_live_demo_seed_key_pixverify"),
+				baseUrl: "https://pixverify.shop/api/v1",
+				defaultMarginPct: "25.00",
+				balanceThresholdUsd: "50.00",
+				rateLimitRpm: 60,
+				isEnabled: true,
+			},
+		];
+
+		const providerRows = await db.insert(schema.providers).values(providerSeeds).onConflictDoNothing().returning();
 
 		return {
 			bankAccountsCount: bankAccountsData.length,

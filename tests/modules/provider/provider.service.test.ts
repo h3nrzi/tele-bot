@@ -1,8 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import Decimal from "decimal.js";
 import { UsdAmount } from "@/core/shared/money.vo";
 import { setupTestDatabase } from "@tests/helpers/test-db";
 import { ProviderService } from "@/modules/provider/provider.service";
+import { ProviderRegistry } from "@/modules/provider/provider.registry";
+import { ProdSellerClient } from "@/modules/provider/clients/prodseller.client";
+import { PixVerifyClient } from "@/modules/provider/clients/pixverify.client";
 import { DrizzleProviderRepository } from "@/modules/provider/provider.repository";
 import { CredentialCryptoService } from "@/core/crypto/credential-crypto.service";
 import {
@@ -198,5 +201,152 @@ describe("ProviderService & Encrypted Key Storage", () => {
 		});
 		expect(updated.defaultMarginPct.toString()).toBe("30");
 		expect(updated.balanceThresholdUsd.toFixed()).toBe("75.00");
+	});
+
+	it("registers PIXVERIFY with encrypted API key and resolves PixVerifyClient and ProdSellerClient via ProviderRegistry", async () => {
+		const registry = new ProviderRegistry();
+		const service = new ProviderService(db, providerRepo, cryptoService, registry);
+
+		await service.registerProvider({
+			slug: "PRODSELLER",
+			name: "ProdSeller Wholesale",
+			apiKey: "psk_live_abc",
+			baseUrl: "https://prodseller.com/v1",
+			defaultMarginPct: "20.00",
+			balanceThresholdUsd: "50.00",
+		});
+
+		const pixVerify = await service.registerProvider({
+			slug: "PIXVERIFY",
+			name: "PixVerify",
+			apiKey: "pk_live_xyz_secret",
+			baseUrl: "https://pixverify.shop/api/v1",
+			defaultMarginPct: "25.00",
+			balanceThresholdUsd: "40.00",
+		});
+
+		const [row] = await db.select().from(providers).where(eq(providers.id, pixVerify.id));
+		expect(row?.encryptedApiKey).not.toContain("pk_live_xyz_secret");
+		expect(service.getDecryptedApiKey(pixVerify)).toBe("pk_live_xyz_secret");
+
+		const prodClient = await service.getClient("PRODSELLER");
+		const pixClient = await service.getClient("PIXVERIFY");
+
+		expect(prodClient).toBeInstanceOf(ProdSellerClient);
+		expect(pixClient).toBeInstanceOf(PixVerifyClient);
+	});
+
+	it("queries balances concurrently across enabled providers and skips disabled providers", async () => {
+		const started: string[] = [];
+		let resolveProd!: (val: UsdAmount) => void;
+		let resolvePix!: (val: UsdAmount) => void;
+		const prodPromise = new Promise<UsdAmount>((r) => {
+			resolveProd = r;
+		});
+		const pixPromise = new Promise<UsdAmount>((r) => {
+			resolvePix = r;
+		});
+
+		const registry = ProviderRegistry.createEmpty()
+			.register("PRODSELLER", () => ({
+				getBalance: () => {
+					started.push("PRODSELLER");
+					return prodPromise;
+				},
+			}))
+			.register("PIXVERIFY", () => ({
+				getBalance: () => {
+					started.push("PIXVERIFY");
+					return pixPromise;
+				},
+			}));
+
+		const service = new ProviderService(db, providerRepo, cryptoService, registry);
+
+		await service.registerProvider({
+			slug: "PRODSELLER",
+			name: "ProdSeller",
+			apiKey: "psk_1",
+			baseUrl: "https://prodseller.com/v1",
+			defaultMarginPct: "20.00",
+			balanceThresholdUsd: "50.00",
+			isEnabled: true,
+		});
+
+		await service.registerProvider({
+			slug: "PIXVERIFY",
+			name: "PixVerify",
+			apiKey: "pk_2",
+			baseUrl: "https://pixverify.shop/api/v1",
+			defaultMarginPct: "25.00",
+			balanceThresholdUsd: "30.00",
+			isEnabled: true,
+		});
+
+		const overviewPromise = service.getProvidersOverview();
+
+		// Wait one tick for async listAll() to resolve and kick off concurrent client calls
+		await new Promise((r) => setTimeout(r, 20));
+		expect(started).toEqual(["PRODSELLER", "PIXVERIFY"]);
+
+		resolveProd(new UsdAmount("100.00"));
+		resolvePix(new UsdAmount("15.00"));
+
+		const overviews = await overviewPromise;
+		expect(overviews).toHaveLength(2);
+		expect(overviews[0]!.provider.slug).toBe("PRODSELLER");
+		expect(overviews[0]!.balance?.toFixed(2)).toBe("100.00");
+		expect(overviews[0]!.isLow).toBe(false);
+
+		expect(overviews[1]!.provider.slug).toBe("PIXVERIFY");
+		expect(overviews[1]!.balance?.toFixed(2)).toBe("15.00");
+		expect(overviews[1]!.isLow).toBe(true);
+	});
+
+	it("isolates individual provider errors and skips disabled providers in getProvidersOverview()", async () => {
+		const pixSpy = vi.fn();
+		const registry = ProviderRegistry.createEmpty()
+			.register("PRODSELLER", () => ({
+				getBalance: async () => new UsdAmount("75.00"),
+			}))
+			.register("PIXVERIFY", () => ({
+				getBalance: pixSpy,
+			}));
+
+		const service = new ProviderService(db, providerRepo, cryptoService, registry);
+
+		await service.registerProvider({
+			slug: "PRODSELLER",
+			name: "ProdSeller",
+			apiKey: "psk_1",
+			baseUrl: "https://prodseller.com/v1",
+			defaultMarginPct: "20.00",
+			balanceThresholdUsd: "50.00",
+			isEnabled: true,
+		});
+
+		const pix = await service.registerProvider({
+			slug: "PIXVERIFY",
+			name: "PixVerify",
+			apiKey: "pk_2",
+			baseUrl: "https://pixverify.shop/api/v1",
+			defaultMarginPct: "25.00",
+			balanceThresholdUsd: "30.00",
+			isEnabled: false,
+		});
+
+		const disabledOverviews = await service.getProvidersOverview();
+		expect(pixSpy).not.toHaveBeenCalled();
+		expect(disabledOverviews[1]!.balance).toBeUndefined();
+		expect(disabledOverviews[1]!.error).toBeUndefined();
+
+		// Enable PIXVERIFY and simulate failure while PRODSELLER succeeds
+		await service.updateProvider(pix.id, { isEnabled: true });
+		pixSpy.mockRejectedValueOnce(new Error("PixVerify API server error (500)"));
+
+		const mixedOverviews = await service.getProvidersOverview();
+		expect(mixedOverviews[0]!.balance?.toFixed(2)).toBe("75.00");
+		expect(mixedOverviews[1]!.balance).toBeUndefined();
+		expect(mixedOverviews[1]!.error).toContain("500");
 	});
 });

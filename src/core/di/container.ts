@@ -14,6 +14,7 @@ import { registerOrderModule } from "@/modules/order/order.module";
 import { registerWallexModule } from "@/modules/wallex/wallex.module";
 import { registerOtcPurchaseModule } from "@/modules/otc-purchase/otc-purchase.module";
 import { registerProviderModule } from "@/modules/provider/provider.module";
+import type { ProviderRegistry } from "@/modules/provider/provider.registry";
 import type { WallexClient } from "@/modules/wallex/wallex.client.interface";
 import type { WallexConfig } from "@/modules/wallex/wallex.config";
 import { CredentialCryptoService, type ICredentialCryptoService } from "@/core/crypto";
@@ -25,6 +26,7 @@ export interface AppContainerOptions {
 	wallexClient?: WallexClient | undefined;
 	wallexConfig?: WallexConfig | undefined;
 	credentialCryptoService?: ICredentialCryptoService | undefined;
+	providerRegistry?: ProviderRegistry | undefined;
 	child?: boolean | undefined;
 }
 
@@ -96,6 +98,11 @@ export function createAppContainer(options?: AppContainerOptions): DependencyCon
 	} else {
 		targetContainer.register(TOKENS.CredentialCryptoService, {
 			useFactory: () => new CredentialCryptoService(),
+		});
+	}
+	if (options?.providerRegistry) {
+		targetContainer.register(TOKENS.ProviderRegistry, {
+			useValue: options.providerRegistry,
 		});
 	}
 

@@ -46,6 +46,18 @@ export function formatProviderOverviewMessage(overviews: ProviderOverview[]): st
 	return message.trim();
 }
 
+async function withMarkdownFallback(send: (parseMode: "Markdown" | undefined) => Promise<unknown>): Promise<void> {
+	try {
+		await send("Markdown");
+	} catch (err: unknown) {
+		if (err instanceof Error && err.message.includes("can't parse entities")) {
+			await send(undefined);
+			return;
+		}
+		throw err;
+	}
+}
+
 /**
  * Handles the /providers and /provider_balance Admin commands.
  */
@@ -65,20 +77,11 @@ export async function handleProvidersCommand(
 	const messageText = formatProviderOverviewMessage(overviews);
 	const keyboard = getProvidersKeyboard();
 
-	try {
-		await ctx.reply(messageText, {
-			parse_mode: "Markdown",
-			reply_markup: keyboard,
-		});
-	} catch (replyErr: any) {
-		if (replyErr?.message?.includes("can't parse entities")) {
-			await ctx.reply(messageText.replace(/[*_`\\]/g, ""), {
-				reply_markup: keyboard,
-			});
-		} else {
-			throw replyErr;
-		}
-	}
+	await withMarkdownFallback((parseMode) =>
+		parseMode
+			? ctx.reply(messageText, { parse_mode: parseMode, reply_markup: keyboard })
+			: ctx.reply(messageText.replace(/[*_`\\]/g, ""), { reply_markup: keyboard }),
+	);
 }
 
 /**
@@ -104,12 +107,13 @@ export async function handleProvidersRefreshCallback(
 	const keyboard = getProvidersKeyboard();
 
 	try {
-		await ctx.editMessageText(messageText, {
-			parse_mode: "Markdown",
-			reply_markup: keyboard,
-		});
+		await withMarkdownFallback((parseMode) =>
+			parseMode
+				? ctx.editMessageText(messageText, { parse_mode: parseMode, reply_markup: keyboard })
+				: ctx.editMessageText(messageText.replace(/[*_`\\]/g, ""), { reply_markup: keyboard }),
+		);
 	} catch {
-		// If message is identical or edit fails, do nothing
+		// Ignore identical message ("message is not modified") or transient edit failures
 	}
 
 	await ctx.answerCallbackQuery({

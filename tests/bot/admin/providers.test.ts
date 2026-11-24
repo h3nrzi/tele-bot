@@ -279,4 +279,155 @@ describe("/providers & /provider_balance Admin Commands", () => {
 		expect(answeredCallbackQueries).toHaveLength(1);
 		expect(answeredCallbackQueries[0]?.text).toContain("به‌روزرسانی شد");
 	});
+
+	async function registerDefaultProviders(providerService: ProviderService) {
+		await providerService.registerProvider({
+			slug: "PRODSELLER",
+			name: "ProdSeller Wholesale",
+			apiKey: "psk_live_prod_111",
+			baseUrl: "https://prodseller.com/v1",
+			defaultMarginPct: "20.00",
+			balanceThresholdUsd: "50.00",
+			isEnabled: true,
+		});
+
+		await providerService.registerProvider({
+			slug: "PIXVERIFY",
+			name: "PixVerify",
+			apiKey: "pk_live_pix_222",
+			baseUrl: "https://pixverify.shop/api/v1",
+			defaultMarginPct: "25.00",
+			balanceThresholdUsd: "40.00",
+			isEnabled: true,
+		});
+	}
+
+	it("lists both ProdSeller and PixVerify with their respective live balances and enabled status on /providers", async () => {
+		const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
+		await registerDefaultProviders(providerService);
+
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+			const urlStr = String(url);
+			const headers = init?.headers as Headers;
+
+			if (urlStr === "https://prodseller.com/v1/balance") {
+				expect(headers.get("X-API-Key")).toBe("psk_live_prod_111");
+				return new Response(JSON.stringify({ balance: 150.75 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+
+			if (urlStr === "https://pixverify.shop/api/v1/profile") {
+				expect(headers.get("X-API-Key")).toBe("pk_live_pix_222");
+				return new Response(JSON.stringify({ balance: 88.25 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+
+			return new Response("Not Found", { status: 404 });
+		});
+
+		const { bot, repliedMessages } = createTestBot();
+		await bot.handleUpdate(makeCommandUpdate(1, adminChatId, "/providers"));
+
+		expect(repliedMessages).toHaveLength(1);
+		const reply = repliedMessages[0]!;
+		expect(reply).toContain("ProdSeller Wholesale");
+		expect(reply).toContain("PRODSELLER");
+		expect(reply).toContain("$150.75");
+		expect(reply).toContain("PixVerify");
+		expect(reply).toContain("PIXVERIFY");
+		expect(reply).toContain("$88.25");
+		expect(reply).toContain("✅ فعال");
+		expect(reply).not.toContain("هشدار: موجودی");
+	});
+
+	it("flags low-balance warning specifically on the under-threshold provider and skips disabled providers on /provider_balance", async () => {
+		const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
+		await registerDefaultProviders(providerService);
+
+		const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+			const urlStr = String(url);
+			if (urlStr === "https://prodseller.com/v1/balance") {
+				return new Response(JSON.stringify({ balance: 120.0 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+			if (urlStr === "https://pixverify.shop/api/v1/profile") {
+				return new Response(JSON.stringify({ balance: 12.5 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+			return new Response("Not Found", { status: 404 });
+		});
+
+		const { bot, repliedMessages } = createTestBot();
+		await bot.handleUpdate(makeCommandUpdate(1, adminChatId, "/provider_balance"));
+
+		expect(repliedMessages).toHaveLength(1);
+		const reply = repliedMessages[0]!;
+		expect(reply).toContain("$120.00");
+		expect(reply).toContain("$12.50");
+		expect(reply).toContain("⚠️ *هشدار: موجودی ($12.50) کمتر از حداقل مجاز ($40.00) است!*");
+		expect(reply).not.toContain("موجودی ($120.00)");
+
+		// Now disable PIXVERIFY and verify it displays disabled status without querying PixVerify API
+		const pix = await providerService.getBySlugOrThrow("PIXVERIFY");
+		await providerService.updateProvider(pix.id, { isEnabled: false });
+		fetchSpy.mockClear();
+
+		await bot.handleUpdate(makeCommandUpdate(2, adminChatId, "/providers"));
+		expect(repliedMessages).toHaveLength(2);
+		const reply2 = repliedMessages[1]!;
+		expect(reply2).toContain("⏸️ غیرفعال");
+		expect(reply2).toContain("• موجودی زنده: —");
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+		expect(String(fetchSpy.mock.calls[0]![0])).toBe("https://prodseller.com/v1/balance");
+	});
+
+	it("isolates one provider error while displaying healthy provider balance and refreshes both on callback", async () => {
+		const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
+		await registerDefaultProviders(providerService);
+
+		let pixHealthy = false;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+			const urlStr = String(url);
+			if (urlStr === "https://prodseller.com/v1/balance") {
+				return new Response(JSON.stringify({ balance: 95.0 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+			if (urlStr === "https://pixverify.shop/api/v1/profile") {
+				if (!pixHealthy) {
+					return new Response("Forbidden", { status: 403 });
+				}
+				return new Response(JSON.stringify({ balance: 64.0 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				});
+			}
+			return new Response("Not Found", { status: 404 });
+		});
+
+		const { bot, repliedMessages, editedMessages } = createTestBot();
+		await bot.handleUpdate(makeCommandUpdate(1, adminChatId, "/providers"));
+
+		expect(repliedMessages).toHaveLength(1);
+		expect(repliedMessages[0]).toContain("$95.00");
+		expect(repliedMessages[0]).toContain("❌ خطا در دریافت");
+		expect(repliedMessages[0]).toContain("403");
+
+		// Recover PixVerify and tap refresh
+		pixHealthy = true;
+		await bot.handleUpdate(makeCallbackQueryUpdate(2, adminChatId, "providers:refresh"));
+
+		expect(editedMessages).toHaveLength(1);
+		expect(editedMessages[0]?.text).toContain("$95.00");
+		expect(editedMessages[0]?.text).toContain("$64.00");
+	});
 });
