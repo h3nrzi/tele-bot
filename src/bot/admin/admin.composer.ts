@@ -43,7 +43,15 @@ import { OtcPurchaseService } from "@/modules/otc-purchase/otc-purchase.service"
 import { ProviderService } from "@/modules/provider/provider.service";
 import { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
 import { handleOtcRetryCallback } from "@/bot/admin/handlers/otc-retry.handler";
-import { handleProvidersCommand, handleProvidersRefreshCallback } from "@/bot/admin/handlers/providers.handler";
+import {
+	handleProvidersCommand,
+	handleProvidersRefreshCallback,
+	handleProvidersListCallback,
+	handleProviderManageCallback,
+	handleProviderToggleCallback,
+	handleProviderAddCallback,
+	handleProviderEditCallback,
+} from "@/bot/admin/handlers/providers.handler";
 import {
 	handleProviderCatalogCommand,
 	handleProviderCatalogListCallback,
@@ -397,12 +405,48 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 		}
 	});
 
-	composer.callbackQuery("providers:refresh", adminAuth, async (ctx) => {
+	composer.callbackQuery("providers:refresh", async (ctx) => {
 		if (providerService) {
 			await handleProvidersRefreshCallback(ctx, providerService, {
 				adminIds: options?.adminIds,
 			});
 		}
+	});
+
+	composer.callbackQuery("providers:list", async (ctx) => {
+		if (providerService) {
+			await handleProvidersListCallback(ctx, providerService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.callbackQuery(/^provider:manage:([^:]+)$/, async (ctx) => {
+		if (providerService) {
+			await handleProviderManageCallback(ctx, providerService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.callbackQuery(/^provider:toggle:([^:]+)$/, async (ctx) => {
+		if (providerService) {
+			await handleProviderToggleCallback(ctx, providerService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.callbackQuery("provider:add", async (ctx) => {
+		await handleProviderAddCallback(ctx, {
+			adminIds: options?.adminIds,
+		});
+	});
+
+	composer.callbackQuery(/^provider:edit:(apiKey|baseUrl|margin|threshold):([^:]+)$/, async (ctx) => {
+		await handleProviderEditCallback(ctx, {
+			adminIds: options?.adminIds,
+		});
 	});
 
 	composer.callbackQuery(/^pcat:list:([^:]+):(\d+)$/, adminAuth, async (ctx) => {

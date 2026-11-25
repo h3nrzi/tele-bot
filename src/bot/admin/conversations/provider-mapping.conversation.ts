@@ -17,7 +17,11 @@ import {
 	type ProviderProductProfileKind,
 	type ProviderProductTemplateProfile,
 } from "@/modules/provider/delivery-template";
-import { isCancelCommand, isConfirmCommand } from "@/bot/admin/conversations/catalog.conversation";
+import { isConfirmCommand } from "@/bot/admin/conversations/catalog.conversation";
+import {
+	answerCallbackSafely,
+	waitForInputOrCancel as waitOrCancel,
+} from "@/bot/admin/conversations/conversation.utils";
 import { escapeMarkdown, replyWithMarkdownFallback } from "@/core/shared/telegram.utils";
 import {
 	buildDeliveryTemplatePromptView,
@@ -40,28 +44,8 @@ type SerializedProvider = Omit<ProviderMappingSource, "defaultMarginPct"> & {
 	defaultMarginPct: string;
 };
 
-type WaitOutcome = { cancelled: true } | { cancelled: false; ctx: Context; text: string; cb: string | undefined };
-
-async function answerCallbackSafely(ctx: Context): Promise<void> {
-	if (ctx.callbackQuery) {
-		try {
-			await ctx.answerCallbackQuery();
-		} catch {}
-	}
-}
-
-async function waitForInputOrCancel(conversation: BotConversation): Promise<WaitOutcome> {
-	const nextCtx = await conversation.wait();
-	const text = nextCtx.message?.text ?? "";
-	const cb = nextCtx.callbackQuery?.data;
-
-	if (cb === "flow:cancel" || isCancelCommand(text)) {
-		await answerCallbackSafely(nextCtx);
-		await nextCtx.reply(CANCEL_MESSAGE);
-		return { cancelled: true };
-	}
-
-	return { cancelled: false, ctx: nextCtx, text, cb };
+async function waitForInputOrCancel(conversation: BotConversation) {
+	return waitOrCancel(conversation, CANCEL_MESSAGE);
 }
 
 interface MarginSelectionResult {

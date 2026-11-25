@@ -155,3 +155,22 @@ export async function editWithMarkdownFallback(
 			: ctx.editMessageText(stripTelegramMarkdown(messageText), options),
 	);
 }
+
+/**
+ * Best-effort deletion of the incoming user/admin message (e.g., plaintext API keys or passwords).
+ * Silently ignores failures when Telegram rejects deletion due to chat permissions or unsupported clients.
+ */
+export async function tryDeleteMessage(ctx: Context): Promise<void> {
+	if (!ctx.message) {
+		return;
+	}
+	try {
+		if (typeof ctx.deleteMessage === "function") {
+			await ctx.deleteMessage();
+		} else if (ctx.chat?.id && ctx.message.message_id) {
+			await ctx.api.deleteMessage(ctx.chat.id, ctx.message.message_id);
+		}
+	} catch {
+		// Best-effort deletion: ignore unsupported/permission errors
+	}
+}

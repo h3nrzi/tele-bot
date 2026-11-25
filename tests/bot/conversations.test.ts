@@ -26,8 +26,11 @@ import { FULFIL_ORDER_CONVERSATION_ID } from "@/bot/admin/conversations/fulfil.c
 import { REJECT_ORDER_CONVERSATION_ID } from "@/bot/admin/conversations/order-reject.conversation";
 import { COLLECT_ORDER_REQUIREMENTS_CONVERSATION_ID } from "@/bot/buyer/conversations/order-requirements.conversation";
 import { MAP_PROVIDER_PRODUCT_CONVERSATION_ID } from "@/bot/admin/conversations/provider-mapping.conversation";
+import { REGISTER_PROVIDER_CONVERSATION_ID } from "@/bot/admin/conversations/provider-register.conversation";
+import { EDIT_PROVIDER_FIELD_CONVERSATION_ID } from "@/bot/admin/conversations/provider-edit.conversation";
 import { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
 import { ProviderMappingService } from "@/modules/provider/provider-mapping.service";
+import { ProviderService } from "@/modules/provider/provider.service";
 
 vi.mock("@grammyjs/conversations", () => ({
 	createConversation: vi.fn((_builder: unknown, options: { id: string } | string) => {
@@ -49,6 +52,8 @@ describe("registerConversations", () => {
 		REJECT_ORDER_CONVERSATION_ID,
 		COLLECT_ORDER_REQUIREMENTS_CONVERSATION_ID,
 		MAP_PROVIDER_PRODUCT_CONVERSATION_ID,
+		REGISTER_PROVIDER_CONVERSATION_ID,
+		EDIT_PROVIDER_FIELD_CONVERSATION_ID,
 	];
 
 	let useSpy: ReturnType<typeof vi.fn>;
@@ -74,6 +79,7 @@ describe("registerConversations", () => {
 			[OrderService, {}],
 			[ProviderCatalogService, {}],
 			[ProviderMappingService, {}],
+			[ProviderService, {}],
 		]);
 
 		mockContainer = {
@@ -83,13 +89,13 @@ describe("registerConversations", () => {
 		mockLimits = new TopUpLimits("10.00", "1000.00", 30);
 	});
 
-	it("calls bot.use eleven times with handlers bearing expected conversation IDs", () => {
+	it("calls bot.use thirteen times with handlers bearing expected conversation IDs", () => {
 		registerConversations(mockBot, mockContainer, mockLimits);
 
-		// 1. Assert bot.use was called eleven times
-		expect(useSpy).toHaveBeenCalledTimes(11);
+		// 1. Assert bot.use was called thirteen times
+		expect(useSpy).toHaveBeenCalledTimes(13);
 
-		// 2. Assert each call received a handler whose conversation ID matches one of the ten expected IDs
+		// 2. Assert each call received a handler whose conversation ID matches expected IDs
 		const registeredIds = useSpy.mock.calls.map(([handler]) => handler.id);
 		expect(registeredIds).toEqual(expectedConversationIds);
 
@@ -103,5 +109,6 @@ describe("registerConversations", () => {
 		expect(mockContainer.resolve).toHaveBeenCalledWith(OrderService);
 		expect(mockContainer.resolve).toHaveBeenCalledWith(ProviderCatalogService);
 		expect(mockContainer.resolve).toHaveBeenCalledWith(ProviderMappingService);
+		expect(mockContainer.resolve).toHaveBeenCalledWith(ProviderService);
 	});
 });

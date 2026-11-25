@@ -3,7 +3,7 @@ import Decimal from "decimal.js";
 import { TOKENS } from "@/core/di/tokens";
 import type { DbExecutor } from "@/core/database/types";
 import { UsdAmount } from "@/core/shared/money.vo";
-import { normalizeLocalizedDigits } from "@/core/shared/currency.utils";
+import { parseResellerMarginInput } from "@/modules/provider/provider-config";
 import type { CatalogItem, ProviderRequirementConfig } from "@/modules/catalog/catalog.entity";
 import { CatalogService } from "@/modules/catalog/catalog.service";
 import { InvalidCatalogItemNameError } from "@/modules/catalog/catalog.errors";
@@ -101,30 +101,7 @@ export function calculateResellerPrice(
 	return new UsdAmount(buyerPrice);
 }
 
-/**
- * Normalizes and validates a Reseller Margin percentage string (0 to 999.99, max 2 decimals).
- * Supports Persian/Arabic digits, `%` / `٪` signs, commas, and whitespace.
- */
-export function parseResellerMarginInput(rawInput: string | number | Decimal): string | null {
-	const rawStr = typeof rawInput === "string" ? rawInput : rawInput.toString();
-	const cleaned = normalizeLocalizedDigits(rawStr)
-		.trim()
-		.replace(/[%٪,\s_]/g, "");
-
-	if (!cleaned || !/^\d+(\.\d{1,2})?$/.test(cleaned)) {
-		return null;
-	}
-
-	try {
-		const dec = new Decimal(cleaned);
-		if (!dec.isFinite() || dec.lt(0) || dec.gt("999.99")) {
-			return null;
-		}
-		return dec.toFixed(2);
-	} catch {
-		return null;
-	}
-}
+export { parseResellerMarginInput };
 
 @injectable()
 export class ProviderMappingService {

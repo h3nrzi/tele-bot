@@ -85,3 +85,9 @@ export class InvalidDeliveryTemplateError extends ProviderError {
 		super(message, "INVALID_DELIVERY_TEMPLATE");
 	}
 }
+
+export class InvalidProviderConfigError extends ProviderError {
+	constructor(message: string) {
+		super(message, "INVALID_PROVIDER_CONFIG");
+	}
+}

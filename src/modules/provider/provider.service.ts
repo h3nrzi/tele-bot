@@ -12,9 +12,20 @@ import { ProviderRegistry } from "@/modules/provider/provider.registry";
 import type { UsdAmount } from "@/core/shared/money.vo";
 import {
 	DuplicateProviderSlugError,
+	InvalidProviderConfigError,
 	ProviderCryptoError,
 	ProviderNotFoundError,
 } from "@/modules/provider/provider.errors";
+import {
+	ALL_PROVIDER_SLUGS,
+	getProviderDefaults,
+	maskApiKey,
+	parseBalanceThresholdInput,
+	parseRateLimitRpmInput,
+	parseResellerMarginInput,
+	validateProviderBaseUrl,
+	validateProviderName,
+} from "@/modules/provider/provider-config";
 
 export interface RegisterProviderDto {
 	slug: ProviderSlug;
@@ -42,6 +53,11 @@ export interface ProviderOverview {
 	balance?: UsdAmount | undefined;
 	isLow?: boolean | undefined;
 	error?: string | undefined;
+}
+
+export interface ProviderBootstrapResult {
+	registered: ProviderSlug[];
+	skipped: ProviderSlug[];
 }
 
 export type ProviderClientFactory = (provider: Provider, decryptedApiKey: string) => ProviderClient;
@@ -79,20 +95,22 @@ export class ProviderService {
 			throw new DuplicateProviderSlugError(dto.slug);
 		}
 
+		const name = this.requireValidName(dto.name);
+		const baseUrl = this.requireValidBaseUrl(dto.baseUrl);
+		const marginPctStr = this.requireValidMargin(dto.defaultMarginPct);
+		const thresholdStr = this.requireValidThreshold(dto.balanceThresholdUsd);
+		const rateLimitRpm = this.requireValidRateLimitRpm(dto.rateLimitRpm ?? 60);
 		const encryptedApiKey = this.encryptApiKey(dto.apiKey);
-
-		const marginPctStr = new Decimal(dto.defaultMarginPct).toFixed(2);
-		const thresholdStr = new Decimal(dto.balanceThresholdUsd).toFixed(2);
 
 		return this.providerRepo.insert(
 			{
 				slug: dto.slug,
-				name: dto.name,
+				name,
 				encryptedApiKey,
-				baseUrl: dto.baseUrl.trim().replace(/\/+$/, ""),
+				baseUrl,
 				defaultMarginPct: marginPctStr,
 				balanceThresholdUsd: thresholdStr,
-				rateLimitRpm: dto.rateLimitRpm ?? 60,
+				rateLimitRpm,
 				isEnabled: dto.isEnabled ?? true,
 			},
 			executor,
@@ -152,6 +170,95 @@ export class ProviderService {
 		return this.providerRepo.listEnabled(executor);
 	}
 
+	/**
+	 * Lists supported Provider slugs that are not yet registered in the database.
+	 */
+	public async listAvailableSlugs(executor?: DbExecutor): Promise<ProviderSlug[]> {
+		const registered = await this.listAll(executor);
+		const registeredSlugs = new Set(registered.map((p) => p.slug));
+		return ALL_PROVIDER_SLUGS.filter((slug) => !registeredSlugs.has(slug));
+	}
+
+	/**
+	 * Returns a masked preview of the provider's encrypted API key without exposing plaintext.
+	 */
+	public getMaskedApiKey(provider: Provider): string {
+		try {
+			return maskApiKey(this.getDecryptedApiKey(provider));
+		} catch {
+			return "••••";
+		}
+	}
+
+	/**
+	 * Toggles the enabled status of an existing Provider.
+	 */
+	public async toggleEnabled(id: string, executor?: DbExecutor): Promise<Provider> {
+		const existing = await this.providerRepo.findById(id, executor);
+		if (!existing) {
+			throw new ProviderNotFoundError(id);
+		}
+		return this.updateProvider(id, { isEnabled: !existing.isEnabled }, executor);
+	}
+
+	/**
+	 * Idempotently bootstraps Providers configured via environment variables (<SLUG>_API_KEY)
+	 * without overwriting existing Admin-managed rows.
+	 */
+	public async bootstrapFromEnv(
+		env: NodeJS.ProcessEnv = process.env,
+		executor?: DbExecutor,
+	): Promise<ProviderBootstrapResult> {
+		const registered: ProviderSlug[] = [];
+		const skipped: ProviderSlug[] = [];
+
+		for (const slug of ALL_PROVIDER_SLUGS) {
+			const apiKey = env[`${slug}_API_KEY`]?.trim();
+			if (!apiKey) {
+				continue;
+			}
+
+			const existing = await this.findBySlug(slug, executor);
+			if (existing) {
+				skipped.push(slug);
+				continue;
+			}
+
+			const defaults = getProviderDefaults(slug);
+			const name = env[`${slug}_NAME`]?.trim() || defaults.defaultName;
+			const baseUrl = env[`${slug}_BASE_URL`]?.trim() || defaults.defaultBaseUrl;
+			const defaultMarginPct = env[`${slug}_DEFAULT_MARGIN_PCT`]?.trim() || defaults.defaultMarginPct;
+			const balanceThresholdUsd = env[`${slug}_BALANCE_THRESHOLD_USD`]?.trim() || defaults.defaultBalanceThresholdUsd;
+			const rawRpm = env[`${slug}_RATE_LIMIT_RPM`]?.trim();
+			const rateLimitRpm = rawRpm ? this.requireValidRateLimitRpm(rawRpm) : defaults.defaultRateLimitRpm;
+
+			try {
+				await this.registerProvider(
+					{
+						slug,
+						name,
+						apiKey,
+						baseUrl,
+						defaultMarginPct,
+						balanceThresholdUsd,
+						rateLimitRpm,
+						isEnabled: true,
+					},
+					executor,
+				);
+				registered.push(slug);
+			} catch (error) {
+				if (error instanceof DuplicateProviderSlugError) {
+					skipped.push(slug);
+					continue;
+				}
+				throw error;
+			}
+		}
+
+		return { registered, skipped };
+	}
+
 	public async updateProvider(id: string, dto: UpdateProviderDto, executor?: DbExecutor): Promise<Provider> {
 		const existing = await this.providerRepo.findById(id, executor);
 		if (!existing) {
@@ -160,15 +267,17 @@ export class ProviderService {
 
 		const updateData: Parameters<typeof this.providerRepo.update>[1] = {};
 
-		if (dto.name !== undefined) updateData.name = dto.name;
-		if (dto.baseUrl !== undefined) updateData.baseUrl = dto.baseUrl.trim().replace(/\/+$/, "");
+		if (dto.name !== undefined) updateData.name = this.requireValidName(dto.name);
+		if (dto.baseUrl !== undefined) updateData.baseUrl = this.requireValidBaseUrl(dto.baseUrl);
 		if (dto.defaultMarginPct !== undefined) {
-			updateData.defaultMarginPct = new Decimal(dto.defaultMarginPct).toFixed(2);
+			updateData.defaultMarginPct = this.requireValidMargin(dto.defaultMarginPct);
 		}
 		if (dto.balanceThresholdUsd !== undefined) {
-			updateData.balanceThresholdUsd = new Decimal(dto.balanceThresholdUsd).toFixed(2);
+			updateData.balanceThresholdUsd = this.requireValidThreshold(dto.balanceThresholdUsd);
 		}
-		if (dto.rateLimitRpm !== undefined) updateData.rateLimitRpm = dto.rateLimitRpm;
+		if (dto.rateLimitRpm !== undefined) {
+			updateData.rateLimitRpm = this.requireValidRateLimitRpm(dto.rateLimitRpm);
+		}
 		if (dto.isEnabled !== undefined) updateData.isEnabled = dto.isEnabled;
 		if (dto.apiKey !== undefined) {
 			updateData.encryptedApiKey = this.encryptApiKey(dto.apiKey);
@@ -259,5 +368,45 @@ export class ProviderService {
 		} catch (error) {
 			throw new ProviderCryptoError("Failed to encrypt provider API key.", { cause: error });
 		}
+	}
+
+	private requireValidName(rawName: string): string {
+		const valid = validateProviderName(rawName);
+		if (!valid) {
+			throw new InvalidProviderConfigError("Provider display name must be between 1 and 100 characters.");
+		}
+		return valid;
+	}
+
+	private requireValidBaseUrl(rawUrl: string): string {
+		const valid = validateProviderBaseUrl(rawUrl);
+		if (!valid) {
+			throw new InvalidProviderConfigError("Provider base URL must be a valid HTTP or HTTPS URL (max 255 chars).");
+		}
+		return valid;
+	}
+
+	private requireValidMargin(rawMargin: number | string | Decimal): string {
+		const valid = parseResellerMarginInput(rawMargin);
+		if (valid === null) {
+			throw new InvalidProviderConfigError("Provider default margin percentage must be between 0 and 999.99.");
+		}
+		return valid;
+	}
+
+	private requireValidThreshold(rawThreshold: number | string | Decimal): string {
+		const valid = parseBalanceThresholdInput(rawThreshold);
+		if (valid === null) {
+			throw new InvalidProviderConfigError("Provider balance threshold must be a non-negative USD amount.");
+		}
+		return valid;
+	}
+
+	private requireValidRateLimitRpm(rawRpm: string | number): number {
+		const valid = parseRateLimitRpmInput(rawRpm);
+		if (valid === null) {
+			throw new InvalidProviderConfigError("Provider rate limit RPM must be a positive integer (1..100000).");
+		}
+		return valid;
 	}
 }

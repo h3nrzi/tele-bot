@@ -87,7 +87,7 @@ export function createBot(options?: CreateBotOptions): Bot<BotContext> {
 
 	// 1. Plugins & Conversations
 	bot.use(conversations());
-	registerConversations(bot, appContainer, limits);
+	registerConversations(bot, appContainer, limits, options?.adminIds);
 
 	// 2. Domain Presentation Composers
 

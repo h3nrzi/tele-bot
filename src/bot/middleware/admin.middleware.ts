@@ -59,3 +59,19 @@ export function createAdminMiddleware<C extends Context>(options?: AdminMiddlewa
 }
 
 export const adminMiddleware = createAdminMiddleware();
+
+/**
+ * Verifies Admin privilege for a callback query, answering with an alert if unauthorized.
+ */
+export async function ensureAdminCallback(ctx: Context, options?: AdminMiddlewareOptions): Promise<boolean> {
+	if (isAdmin(ctx.from?.id, options?.adminIds)) {
+		return true;
+	}
+	try {
+		await ctx.answerCallbackQuery({
+			text: "⛔ دسترسی غیرمجاز.",
+			show_alert: true,
+		});
+	} catch {}
+	return false;
+}

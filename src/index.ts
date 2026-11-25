@@ -6,6 +6,7 @@ import { createBot, setupBotCommands } from "@/bot";
 import { TOKENS } from "@/core/di/tokens";
 import { ExchangeRateConfigService } from "@/modules/exchange-rate/services/exchange-rate-config.service";
 import { BaselineRateSyncWorker } from "@/modules/exchange-rate/baseline-rate-sync.worker";
+import { ProviderService } from "@/modules/provider/provider.service";
 import { parseBotIdFromToken } from "@/core/shared/telegram.utils";
 
 async function main(): Promise<void> {
@@ -20,6 +21,19 @@ async function main(): Promise<void> {
 
 	// Fail-fast validate critical security services
 	container.resolve(TOKENS.CredentialCryptoService);
+
+	// Bootstrap optional .env-configured providers idempotently without overwriting Admin DB edits
+	try {
+		const providerService = container.isRegistered(TOKENS.ProviderService)
+			? container.resolve<ProviderService>(TOKENS.ProviderService)
+			: container.resolve(ProviderService);
+		const bootstrapResult = await providerService.bootstrapFromEnv();
+		if (bootstrapResult.registered.length > 0) {
+			console.log(`Bootstrapped providers from environment: ${bootstrapResult.registered.join(", ")}`);
+		}
+	} catch (err) {
+		console.error("Failed to bootstrap providers from environment:", err);
+	}
 
 	const bot = createBot({ token, container });
 

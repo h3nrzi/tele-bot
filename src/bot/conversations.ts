@@ -41,12 +41,25 @@ import {
 	createProviderMappingConversation,
 	MAP_PROVIDER_PRODUCT_CONVERSATION_ID,
 } from "@/bot/admin/conversations/provider-mapping.conversation";
+import {
+	createProviderRegisterConversation,
+	REGISTER_PROVIDER_CONVERSATION_ID,
+} from "@/bot/admin/conversations/provider-register.conversation";
+import {
+	createProviderEditConversation,
+	EDIT_PROVIDER_FIELD_CONVERSATION_ID,
+} from "@/bot/admin/conversations/provider-edit.conversation";
 import { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
 import { ProviderMappingService } from "@/modules/provider/provider-mapping.service";
+import { ProviderService } from "@/modules/provider/provider.service";
 
 interface ConversationDescriptor {
 	id: string;
-	factory: (container: DependencyContainer, limits?: TopUpLimits) => ConversationBuilder<BotContext, Context>;
+	factory: (
+		container: DependencyContainer,
+		limits?: TopUpLimits,
+		adminIds?: string | Set<bigint>,
+	) => ConversationBuilder<BotContext, Context>;
 }
 
 const conversationDescriptors: readonly ConversationDescriptor[] = [
@@ -112,6 +125,16 @@ const conversationDescriptors: readonly ConversationDescriptor[] = [
 				container.resolve(ProviderMappingService),
 			),
 	},
+	{
+		id: REGISTER_PROVIDER_CONVERSATION_ID,
+		factory: (container, _limits, adminIds) =>
+			createProviderRegisterConversation(container.resolve(ProviderService), adminIds),
+	},
+	{
+		id: EDIT_PROVIDER_FIELD_CONVERSATION_ID,
+		factory: (container, _limits, adminIds) =>
+			createProviderEditConversation(container.resolve(ProviderService), adminIds),
+	},
 ];
 
 /**
@@ -121,10 +144,11 @@ export function registerConversations(
 	bot: Bot<BotContext>,
 	container: DependencyContainer,
 	limits?: TopUpLimits,
+	adminIds?: string | Set<bigint>,
 ): void {
 	for (const descriptor of conversationDescriptors) {
 		bot.use(
-			createConversation<BotContext, Context>(descriptor.factory(container, limits), {
+			createConversation<BotContext, Context>(descriptor.factory(container, limits, adminIds), {
 				id: descriptor.id,
 			}),
 		);

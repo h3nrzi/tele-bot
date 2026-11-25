@@ -430,4 +430,159 @@ describe("/providers & /provider_balance Admin Commands", () => {
 		expect(editedMessages[0]?.text).toContain("$95.00");
 		expect(editedMessages[0]?.text).toContain("$64.00");
 	});
+
+	describe("Enhanced /providers setup buttons & per-provider management actions", () => {
+		it("shows [➕ افزودن ارائه‌دهنده] button on /providers and /provider_balance when zero providers exist", async () => {
+			const { bot, sentMessages } = createTestBot();
+
+			await bot.handleUpdate(makeCommandUpdate(1, adminChatId, "/providers"));
+			await bot.handleUpdate(makeCommandUpdate(2, adminChatId, "/provider_balance"));
+
+			expect(sentMessages).toHaveLength(2);
+			for (const msg of sentMessages) {
+				expect(msg.text).toContain("هیچ ارائه‌دهنده‌ای (Provider) در سیستم ثبت نشده است");
+				const buttons = msg.reply_markup?.inline_keyboard?.flat() ?? [];
+				const addBtn = buttons.find((b: any) => b.callback_data === "provider:add");
+				expect(addBtn).toBeDefined();
+				expect(addBtn.text).toContain("افزودن ارائه‌دهنده");
+			}
+		});
+
+		it("shows management buttons, add button when slugs remain, and hides add button when all slugs registered", async () => {
+			const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
+			const ps = await providerService.registerProvider({
+				slug: "PRODSELLER",
+				name: "ProdSeller Wholesale",
+				apiKey: "psk_live_only_one_1234",
+				baseUrl: "https://prodseller.com/v1",
+				defaultMarginPct: "20.00",
+				balanceThresholdUsd: "50.00",
+			});
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response(JSON.stringify({ balance: 80.0 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+
+			const { bot, sentMessages } = createTestBot();
+			await bot.handleUpdate(makeCommandUpdate(1, adminChatId, "/providers"));
+
+			const partialButtons = sentMessages[0]!.reply_markup.inline_keyboard.flat();
+			expect(
+				partialButtons.some(
+					(b: any) => b.callback_data === `provider:manage:${ps.id}` && b.text.includes("مدیریت ProdSeller Wholesale"),
+				),
+			).toBe(true);
+			expect(partialButtons.some((b: any) => b.callback_data === "provider:add")).toBe(true);
+			expect(partialButtons.some((b: any) => b.callback_data === "providers:refresh")).toBe(true);
+
+			// Register remaining slug (PIXVERIFY)
+			const pv = await providerService.registerProvider({
+				slug: "PIXVERIFY",
+				name: "PixVerify",
+				apiKey: "pk_live_second_5678",
+				baseUrl: "https://pixverify.shop/api/v1",
+				defaultMarginPct: "25.00",
+				balanceThresholdUsd: "40.00",
+			});
+
+			await bot.handleUpdate(makeCommandUpdate(2, adminChatId, "/providers"));
+			const fullButtons = sentMessages[1]!.reply_markup.inline_keyboard.flat();
+			expect(fullButtons.some((b: any) => b.callback_data === `provider:manage:${ps.id}`)).toBe(true);
+			expect(fullButtons.some((b: any) => b.callback_data === `provider:manage:${pv.id}`)).toBe(true);
+			expect(fullButtons.some((b: any) => b.callback_data === "provider:add")).toBe(false);
+			expect(fullButtons.some((b: any) => b.callback_data === "providers:refresh")).toBe(true);
+		});
+
+		it("opens management card with masked API key, toggles isEnabled, and navigates back to /providers", async () => {
+			const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
+			const ps = await providerService.registerProvider({
+				slug: "PRODSELLER",
+				name: "ProdSeller Wholesale",
+				apiKey: "psk_live_secret_9876",
+				baseUrl: "https://prodseller.com/v1",
+				defaultMarginPct: "20.00",
+				balanceThresholdUsd: "50.00",
+				isEnabled: true,
+			});
+
+			const { bot, editedMessages, answeredCallbackQueries } = createTestBot();
+
+			// 1. Open management card
+			await bot.handleUpdate(makeCallbackQueryUpdate(1, adminChatId, `provider:manage:${ps.id}`));
+			expect(editedMessages).toHaveLength(1);
+			const manageMsg = editedMessages[0]!;
+			expect(manageMsg.text).toContain("ProdSeller Wholesale");
+			expect(manageMsg.text).toContain("psk_••••9876");
+			expect(manageMsg.text).not.toContain("psk_live_secret_9876");
+			expect(manageMsg.text).toContain("✅ فعال");
+
+			const manageBtns = manageMsg.reply_markup.inline_keyboard.flat();
+			expect(
+				manageBtns.some((b: any) => b.callback_data === `provider:toggle:${ps.id}` && b.text.includes("غیرفعال‌سازی")),
+			).toBe(true);
+			expect(manageBtns.some((b: any) => b.callback_data === `provider:edit:apiKey:${ps.id}`)).toBe(true);
+			expect(manageBtns.some((b: any) => b.callback_data === `provider:edit:baseUrl:${ps.id}`)).toBe(true);
+			expect(manageBtns.some((b: any) => b.callback_data === `provider:edit:margin:${ps.id}`)).toBe(true);
+			expect(manageBtns.some((b: any) => b.callback_data === `provider:edit:threshold:${ps.id}`)).toBe(true);
+			expect(manageBtns.some((b: any) => b.callback_data === "providers:list")).toBe(true);
+
+			// 2. Toggle isEnabled to false
+			await bot.handleUpdate(makeCallbackQueryUpdate(2, adminChatId, `provider:toggle:${ps.id}`));
+			const disabled = await providerService.findById(ps.id);
+			expect(disabled?.isEnabled).toBe(false);
+			expect(editedMessages[1]!.text).toContain("⏸️ غیرفعال");
+			expect(
+				editedMessages[1]!.reply_markup.inline_keyboard
+					.flat()
+					.some((b: any) => b.callback_data === `provider:toggle:${ps.id}` && b.text.includes("فعال‌سازی")),
+			).toBe(true);
+			expect(answeredCallbackQueries[1]?.text).toContain("غیرفعال شد");
+
+			// 3. Toggle isEnabled back to true
+			await bot.handleUpdate(makeCallbackQueryUpdate(3, adminChatId, `provider:toggle:${ps.id}`));
+			const reenabled = await providerService.findById(ps.id);
+			expect(reenabled?.isEnabled).toBe(true);
+			expect(editedMessages[2]!.text).toContain("✅ فعال");
+			expect(answeredCallbackQueries[2]?.text).toContain("فعال شد");
+
+			// 4. Return to /providers list
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response(JSON.stringify({ balance: 111.0 }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+			await bot.handleUpdate(makeCallbackQueryUpdate(4, adminChatId, "providers:list"));
+			expect(editedMessages[3]!.text).toContain("$111.00");
+		});
+
+		it("denies non-admin users on provider management, toggle, list, and refresh callbacks", async () => {
+			const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
+			const ps = await providerService.registerProvider({
+				slug: "PRODSELLER",
+				name: "ProdSeller",
+				apiKey: "psk_live_secret_9876",
+				baseUrl: "https://prodseller.com/v1",
+				defaultMarginPct: "20.00",
+				balanceThresholdUsd: "50.00",
+			});
+
+			const { bot, answeredCallbackQueries, editedMessages } = createTestBot();
+			const callbacks = ["providers:refresh", "providers:list", `provider:manage:${ps.id}`, `provider:toggle:${ps.id}`];
+
+			for (let i = 0; i < callbacks.length; i++) {
+				await bot.handleUpdate(makeCallbackQueryUpdate(i + 1, nonAdminChatId, callbacks[i]!));
+			}
+
+			expect(editedMessages).toHaveLength(0);
+			expect(answeredCallbackQueries).toHaveLength(callbacks.length);
+			for (const answer of answeredCallbackQueries) {
+				expect(answer.show_alert).toBe(true);
+				expect(answer.text).toContain("دسترسی غیرمجاز");
+			}
+		});
+	});
 });

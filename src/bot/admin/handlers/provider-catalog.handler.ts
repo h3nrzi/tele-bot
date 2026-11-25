@@ -3,7 +3,7 @@ import type { BotContext } from "@/bot/context";
 import type { ProviderService } from "@/modules/provider/provider.service";
 import type { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
 import { ProviderDisabledError, ProviderError, ProviderNotFoundError } from "@/modules/provider/provider.errors";
-import { isAdmin } from "@/bot/middleware/admin.middleware";
+import { ensureAdminCallback, isAdmin } from "@/bot/middleware/admin.middleware";
 import { editWithMarkdownFallback, replyWithMarkdownFallback } from "@/core/shared/telegram.utils";
 import {
 	buildProviderCatalogListView,
@@ -14,17 +14,6 @@ import { MAP_PROVIDER_PRODUCT_CONVERSATION_ID } from "@/bot/admin/conversations/
 
 export interface ProviderCatalogHandlerOptions {
 	adminIds?: string | Set<bigint> | undefined;
-}
-
-async function ensureAdminCallback(ctx: Context, options?: ProviderCatalogHandlerOptions): Promise<boolean> {
-	if (isAdmin(ctx.from?.id, options?.adminIds)) {
-		return true;
-	}
-	await ctx.answerCallbackQuery({
-		text: "⛔ دسترسی غیرمجاز.",
-		show_alert: true,
-	});
-	return false;
 }
 
 async function safeEditMarkdown(ctx: Context, messageText: string, keyboard: InlineKeyboard): Promise<void> {

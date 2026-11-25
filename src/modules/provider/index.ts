@@ -6,6 +6,7 @@ export * from "./provider.repository.interface";
 export * from "./provider.repository";
 export * from "./provider-product.repository.interface";
 export * from "./provider-product.repository";
+export * from "./provider-config";
 export * from "./provider.service";
 export * from "./provider-catalog.service";
 export * from "./provider-mapping.service";
