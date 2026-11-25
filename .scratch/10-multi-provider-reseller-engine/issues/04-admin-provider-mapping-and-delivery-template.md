@@ -11,13 +11,13 @@
 
 **Blocked by:** 03 (Provider Product Ingestion & Admin Catalog Browser)
 
-**Status:** ready-for-agent
+**Status:** complete
 
-- [ ] Tapping "Map to Catalog" on a provider product initiates the interactive setup conversation.
-- [ ] System automatically calculates the buyer-facing USD price according to the configured Reseller Margin.
-- [ ] Admin can accept the default margin or input an override percentage.
-- [ ] Delivery Template prompt accepts custom markdown text and validates known placeholder tags (`{{key}}`, `{{email}}`, `{{password}}`, `{{totp}}`).
-- [ ] Summary preview displays all attributes before final confirmation.
-- [ ] Confirming creates an active `CatalogItem` in the database with the linked `providerProductId` and persisted Delivery Template.
-- [ ] The newly mapped item immediately appears in `/shop` for Buyers.
-- [ ] End-to-end bot tests cover the entire mapping conversation and persistence.
+- [x] Tapping "Map to Catalog" on a provider product initiates the interactive setup conversation.
+- [x] System automatically calculates the buyer-facing USD price according to the configured Reseller Margin.
+- [x] Admin can accept the default margin or input an override percentage.
+- [x] Delivery Template prompt accepts custom markdown text and validates known placeholder tags (`{{key}}`, `{{email}}`, `{{password}}`, `{{totp}}`).
+- [x] Summary preview displays all attributes before final confirmation.
+- [x] Confirming creates an active `CatalogItem` in the database with the linked `providerProductId` and persisted Delivery Template.
+- [x] The newly mapped item immediately appears in `/shop` for Buyers.
+- [x] End-to-end bot tests cover the entire mapping conversation and persistence.

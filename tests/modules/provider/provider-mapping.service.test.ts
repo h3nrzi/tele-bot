@@ -133,11 +133,43 @@ describe("ProviderMappingService (Integration & Pricing)", () => {
 			expect(result.catalogItem.usdPrice).toBe("10.80"); // 8.00 * 1.35
 			expect(result.catalogItem.requirementConfig).toEqual({
 				deliveryTemplate: "ایمیل: {{email}}\nرمز عبور: {{password}}",
-				marginOverridePct: "35.00",
+				marginOverridePct: 35,
 			});
 			expect(result.preview.isMarginOverride).toBe(true);
 			expect(result.preview.marginPct).toBe("35.00");
 			expect(result.preview.renderedSample).toContain("account@example.com");
+		});
+
+		it("creates out-of-stock provider items as inactive and supports explicit productType override", async () => {
+			const provider = await providerService.registerProvider({
+				slug: "PRODSELLER",
+				name: "ProdSeller",
+				apiKey: "psk_test_123",
+				baseUrl: "https://prodseller.com/v1",
+				defaultMarginPct: "20.00",
+				balanceThresholdUsd: "50.00",
+			});
+
+			const [product] = await providerProductRepo.upsertCatalog(provider.id, [
+				{
+					externalProductId: "ps_oos_acc",
+					name: "Out of Stock Account",
+					description: null,
+					rawPriceUsd: new UsdAmount("5.00"),
+					inStock: false,
+					metadata: null,
+				},
+			]);
+
+			const result = await mappingService.mapProductToCatalog({
+				providerProductId: product!.id,
+				productType: "SHOP_ACCOUNT",
+				deliveryTemplate: "ایمیل: {{email}}\nرمز عبور: {{password}}",
+			});
+
+			expect(result.catalogItem.isActive).toBe(false);
+			const activeItems = await catalogService.listActive();
+			expect(activeItems.some((item) => item.id === result.catalogItem.id)).toBe(false);
 		});
 
 		it("rejects unknown productId, invalid margin overrides, and invalid delivery templates", async () => {

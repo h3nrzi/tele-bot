@@ -68,9 +68,23 @@ const PRODUCT_PROFILES: Record<ProviderProductProfileKind, ProviderProductTempla
 			email: "user@example.com",
 			key: "VERIFIED-OK",
 		},
-		defaultTemplate: "✅ سرویس با موفقیت تایید شد:\n📧 ایمیل: {{email}}\n🔗 لینک نتیجه: {{result_url}}",
+		defaultTemplate: "✅ سرویس با موفقیت تایید شد:\n📧 ایمیل: {{email}}\n🔗 لینک نتیجه: `{{result_url}}`",
 	},
 };
+
+export const ALL_PRODUCT_PROFILE_KINDS: readonly ProviderProductProfileKind[] = [
+	"LICENSE_KEY",
+	"EMAIL_ACTIVATION",
+	"SHOP_ACCOUNT",
+	"VERIFICATION",
+];
+
+/**
+ * Returns the Delivery Template profile for an explicit product profile kind.
+ */
+export function getProviderProductTemplateProfile(kind: ProviderProductProfileKind): ProviderProductTemplateProfile {
+	return PRODUCT_PROFILES[kind];
+}
 
 function readNormalizedStringFlag(
 	metadata: Record<string, unknown> | null | undefined,
@@ -217,10 +231,4 @@ export function renderDeliveryTemplate(template: string, fields: Record<string, 
 		.join("\n")
 		.replace(/\n{3,}/g, "\n\n")
 		.trim();
-}
-
-export class DeliveryTemplateRenderer {
-	public static render(template: string, fields: Record<string, string | undefined | null>): string {
-		return renderDeliveryTemplate(template, fields);
-	}
 }

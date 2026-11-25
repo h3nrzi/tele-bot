@@ -1,14 +1,20 @@
 import type { Context } from "grammy";
+import Decimal from "decimal.js";
 import type { BotConversation } from "@/bot/context";
 import type { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
+import type { ProviderSlug } from "@/modules/provider/provider.schema";
 import {
 	ProviderMappingService,
 	calculateResellerPrice,
 	parseResellerMarginInput,
+	type ProviderMappingSource,
+	type ProviderProductMappingSource,
 } from "@/modules/provider/provider-mapping.service";
 import {
+	getProviderProductTemplateProfile,
 	resolveProviderProductTemplateProfile,
 	validateDeliveryTemplate,
+	type ProviderProductProfileKind,
 	type ProviderProductTemplateProfile,
 } from "@/modules/provider/delivery-template";
 import { isCancelCommand, isConfirmCommand } from "@/bot/admin/conversations/catalog.conversation";
@@ -20,14 +26,21 @@ import {
 	getCancelInlineKeyboard,
 	getDeliveryTemplateKeyboard,
 	getMarginSelectionKeyboard,
-	type ProviderProductSnapshot,
-	type ProviderSnapshot,
 } from "@/bot/admin/keyboards/provider-mapping.keyboards";
 
 export type MapProviderProductConversation = BotConversation;
 export const MAP_PROVIDER_PRODUCT_CONVERSATION_ID = "map_provider_product";
 
 const CANCEL_MESSAGE = "❌ عملیات نگاشت محصول به کاتالوگ لغو شد.";
+const PROFILE_CALLBACK_REGEX = /^pmap:profile:(LICENSE_KEY|EMAIL_ACTIVATION|SHOP_ACCOUNT|VERIFICATION)$/;
+
+type SerializedProduct = Omit<ProviderProductMappingSource, "rawPriceUsd"> & { rawPriceUsd: string };
+type SerializedProvider = Omit<ProviderMappingSource, "defaultMarginPct"> & {
+	slug: ProviderSlug;
+	defaultMarginPct: string;
+};
+
+type WaitOutcome = { cancelled: true } | { cancelled: false; ctx: Context; text: string; cb: string | undefined };
 
 async function answerCallbackSafely(ctx: Context): Promise<void> {
 	if (ctx.callbackQuery) {
@@ -35,6 +48,20 @@ async function answerCallbackSafely(ctx: Context): Promise<void> {
 			await ctx.answerCallbackQuery();
 		} catch {}
 	}
+}
+
+async function waitForInputOrCancel(conversation: BotConversation): Promise<WaitOutcome> {
+	const nextCtx = await conversation.wait();
+	const text = nextCtx.message?.text ?? "";
+	const cb = nextCtx.callbackQuery?.data;
+
+	if (cb === "flow:cancel" || isCancelCommand(text)) {
+		await answerCallbackSafely(nextCtx);
+		await nextCtx.reply(CANCEL_MESSAGE);
+		return { cancelled: true };
+	}
+
+	return { cancelled: false, ctx: nextCtx, text, cb };
 }
 
 interface MarginSelectionResult {
@@ -46,11 +73,12 @@ interface MarginSelectionResult {
 async function promptMarginStep(
 	conversation: BotConversation,
 	ctx: Context,
-	product: ProviderProductSnapshot,
-	provider: ProviderSnapshot,
+	product: SerializedProduct,
+	provider: SerializedProvider,
 ): Promise<MarginSelectionResult | null> {
-	const defaultMarginPct = provider.defaultMarginPct;
-	const suggestedPriceUsd = calculateResellerPrice(product.rawPriceUsd, defaultMarginPct).toFixed(2);
+	const defaultMarginPct = new Decimal(provider.defaultMarginPct).toFixed(2);
+	const suggestedPrice = calculateResellerPrice(product.rawPriceUsd, defaultMarginPct);
+	const suggestedPriceUsd = suggestedPrice.toFixed(2);
 	const initialView = buildMarginPromptView(product, provider, suggestedPriceUsd);
 
 	await replyWithMarkdownFallback(ctx, initialView.messageText, {
@@ -60,19 +88,16 @@ async function promptMarginStep(
 	const retryKeyboard = getMarginSelectionKeyboard(defaultMarginPct, suggestedPriceUsd);
 
 	while (true) {
-		const nextCtx = await conversation.wait();
-		const text = nextCtx.message?.text ?? "";
-		const cb = nextCtx.callbackQuery?.data;
-
-		if (cb === "flow:cancel" || isCancelCommand(text)) {
-			await answerCallbackSafely(nextCtx);
-			await nextCtx.reply(CANCEL_MESSAGE);
+		const outcome = await waitForInputOrCancel(conversation);
+		if (outcome.cancelled) {
 			return null;
 		}
 
+		const { ctx: nextCtx, text, cb } = outcome;
+
 		if (cb === "pmap:margin:default" || isConfirmCommand(text)) {
 			await answerCallbackSafely(nextCtx);
-			if (Number(suggestedPriceUsd) <= 0) {
+			if (suggestedPrice.toDecimal().lte(0)) {
 				await replyWithMarkdownFallback(
 					nextCtx,
 					"❌ قیمت محاسبه‌شده با حاشیه سود پیش‌فرض باید بیشتر از $0.00 باشد. لطفاً حاشیه سود بالاتری وارد کنید:",
@@ -113,43 +138,52 @@ async function promptMarginStep(
 	}
 }
 
+interface DeliveryTemplateStepResult {
+	deliveryTemplate: string;
+	productType: ProviderProductProfileKind;
+}
+
 async function promptDeliveryTemplateStep(
 	conversation: BotConversation,
 	ctx: Context,
 	marginPct: string,
 	buyerPriceUsd: string,
-	profile: ProviderProductTemplateProfile,
-): Promise<string | null> {
+	initialProfile: ProviderProductTemplateProfile,
+): Promise<DeliveryTemplateStepResult | null> {
+	let profile = initialProfile;
 	const initialView = buildDeliveryTemplatePromptView(marginPct, buyerPriceUsd, profile);
 	await replyWithMarkdownFallback(ctx, initialView.messageText, {
 		reply_markup: initialView.keyboard,
 	});
 
-	const retryKeyboard = getDeliveryTemplateKeyboard();
-
 	while (true) {
-		const nextCtx = await conversation.wait();
-		const text = nextCtx.message?.text ?? "";
-		const cb = nextCtx.callbackQuery?.data;
-
-		if (cb === "flow:cancel" || isCancelCommand(text)) {
-			await answerCallbackSafely(nextCtx);
-			await nextCtx.reply(CANCEL_MESSAGE);
+		const outcome = await waitForInputOrCancel(conversation);
+		if (outcome.cancelled) {
 			return null;
 		}
 
-		if (cb === "pmap:template:default") {
+		const { ctx: nextCtx, text, cb } = outcome;
+		const profileMatch = cb?.match(PROFILE_CALLBACK_REGEX);
+		if (profileMatch && profileMatch[1]) {
 			await answerCallbackSafely(nextCtx);
-			return profile.defaultTemplate;
+			profile = getProviderProductTemplateProfile(profileMatch[1] as ProviderProductProfileKind);
+			const updatedView = buildDeliveryTemplatePromptView(marginPct, buyerPriceUsd, profile);
+			await replyWithMarkdownFallback(nextCtx, updatedView.messageText, {
+				reply_markup: updatedView.keyboard,
+			});
+			continue;
 		}
 
 		const validation = validateDeliveryTemplate(text, profile.allowedPlaceholders);
 		if (validation.valid) {
-			return validation.normalizedTemplate;
+			return {
+				deliveryTemplate: validation.normalizedTemplate,
+				productType: profile.kind,
+			};
 		}
 
 		await replyWithMarkdownFallback(nextCtx, validation.message, {
-			reply_markup: retryKeyboard,
+			reply_markup: getDeliveryTemplateKeyboard(profile.kind),
 		});
 	}
 }
@@ -160,22 +194,17 @@ async function promptRenameStep(conversation: BotConversation, ctx: Context): Pr
 	});
 
 	while (true) {
-		const nextCtx = await conversation.wait();
-		const text = nextCtx.message?.text ?? "";
-		const cb = nextCtx.callbackQuery?.data;
-
-		if (cb === "flow:cancel" || isCancelCommand(text)) {
-			await answerCallbackSafely(nextCtx);
-			await nextCtx.reply(CANCEL_MESSAGE);
+		const outcome = await waitForInputOrCancel(conversation);
+		if (outcome.cancelled) {
 			return null;
 		}
 
-		const trimmed = text.trim();
+		const trimmed = outcome.text.trim();
 		if (trimmed.length > 0) {
 			return trimmed;
 		}
 
-		await nextCtx.reply("❌ نام محصول نمی‌تواند خالی باشد. لطفاً نام نمایشی محصول را وارد کنید:", {
+		await outcome.ctx.reply("❌ نام محصول نمی‌تواند خالی باشد. لطفاً نام نمایشی محصول را وارد کنید:", {
 			reply_markup: getCancelInlineKeyboard(),
 		});
 	}
@@ -217,13 +246,13 @@ export function createProviderMappingConversation(
 					rawPriceUsd: found.product.rawPriceUsd.toFixed(2),
 					inStock: found.product.inStock,
 					metadata: found.product.metadata,
-				} satisfies ProviderProductSnapshot,
+				} satisfies SerializedProduct,
 				provider: {
 					id: found.provider.id,
 					slug: found.provider.slug,
 					name: found.provider.name,
 					defaultMarginPct: found.provider.defaultMarginPct.toFixed(2),
-				} satisfies ProviderSnapshot,
+				} satisfies SerializedProvider,
 			};
 		});
 
@@ -237,15 +266,15 @@ export function createProviderMappingConversation(
 			return;
 		}
 
-		const profile = resolveProviderProductTemplateProfile(snapshot.provider.slug, snapshot.product.metadata);
-		const deliveryTemplate = await promptDeliveryTemplateStep(
+		const initialProfile = resolveProviderProductTemplateProfile(snapshot.provider.slug, snapshot.product.metadata);
+		const templateSelection = await promptDeliveryTemplateStep(
 			conversation,
 			ctx,
 			marginSelection.marginPct,
 			marginSelection.buyerPriceUsd,
-			profile,
+			initialProfile,
 		);
-		if (!deliveryTemplate) {
+		if (!templateSelection) {
 			return;
 		}
 
@@ -256,7 +285,8 @@ export function createProviderMappingConversation(
 				provider: snapshot.provider,
 				customName,
 				marginOverridePct: marginSelection.marginOverridePct,
-				deliveryTemplate,
+				productType: templateSelection.productType,
+				deliveryTemplate: templateSelection.deliveryTemplate,
 			});
 
 			const previewView = buildMappingPreviewView(preview);
@@ -264,15 +294,12 @@ export function createProviderMappingConversation(
 				reply_markup: previewView.keyboard,
 			});
 
-			const confirmCtx = await conversation.wait();
-			const confirmText = confirmCtx.message?.text ?? "";
-			const confirmCb = confirmCtx.callbackQuery?.data;
-
-			if (confirmCb === "flow:cancel" || isCancelCommand(confirmText)) {
-				await answerCallbackSafely(confirmCtx);
-				await confirmCtx.reply(CANCEL_MESSAGE);
+			const outcome = await waitForInputOrCancel(conversation);
+			if (outcome.cancelled) {
 				return;
 			}
+
+			const { ctx: confirmCtx, text: confirmText, cb: confirmCb } = outcome;
 
 			if (confirmCb === "pmap:rename") {
 				await answerCallbackSafely(confirmCtx);
@@ -297,15 +324,21 @@ export function createProviderMappingConversation(
 				providerProductId: snapshot.product.id,
 				customName,
 				marginOverridePct: marginSelection.marginOverridePct,
-				deliveryTemplate,
+				productType: templateSelection.productType,
+				deliveryTemplate: templateSelection.deliveryTemplate,
 			});
 			return {
 				id: result.catalogItem.id,
 				name: result.catalogItem.name,
 				usdPrice: result.catalogItem.usdPrice,
+				isActive: result.catalogItem.isActive,
 				fulfillmentStrategy: result.catalogItem.fulfillmentStrategy,
 			};
 		});
+
+		const visibilityNote = created.isActive
+			? "این خدمت هم‌اکنون در فروشگاه (/shop) برای خریداران فعال است."
+			: "⚠️ این خدمت به دلیل ناموجود بودن نزد ارائه‌دهنده به صورت غیرفعال ذخیره شد و پس از موجود شدن در فروشگاه (/shop) فعال خواهد شد.";
 
 		await replyWithMarkdownFallback(
 			ctx,
@@ -314,7 +347,7 @@ export function createProviderMappingConversation(
 				`🆔 شناسه خدمت: \`${created.id}\`\n` +
 				`💰 قیمت فروش: *$${created.usdPrice}*\n` +
 				`⚙️ استراتژی تحویل: \`${created.fulfillmentStrategy}\`\n\n` +
-				`این خدمت هم‌اکنون در فروشگاه (/shop) برای خریداران فعال است.`,
+				visibilityNote,
 		);
 	};
 }

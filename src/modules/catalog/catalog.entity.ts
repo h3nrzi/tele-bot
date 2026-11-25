@@ -16,7 +16,7 @@ export interface VpnRequirementConfig {
 
 export interface ProviderRequirementConfig {
 	deliveryTemplate: string;
-	marginOverridePct?: string | undefined;
+	marginOverridePct?: number | undefined;
 }
 
 export interface CatalogItemProps {

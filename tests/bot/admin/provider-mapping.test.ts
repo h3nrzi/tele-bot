@@ -306,7 +306,7 @@ describe("Admin Provider Product Mapping & Delivery Template Conversation", () =
 		expect(rows[0]!.fulfillmentStrategy).toBe("PROVIDER_FULFILLMENT");
 		expect(rows[0]!.requirementConfig).toEqual({
 			deliveryTemplate: pvTemplate,
-			marginOverridePct: "35.00",
+			marginOverridePct: 35,
 		});
 	});
 
@@ -325,26 +325,26 @@ describe("Admin Provider Product Mapping & Delivery Template Conversation", () =
 		expect(rows).toHaveLength(0);
 	});
 
-	it("supports default template quick-pick on PixVerify verification products and handles missing products", async () => {
+	it("allows switching product type on template step, safely renders {{result_url}} in Markdown, and handles missing products", async () => {
 		const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);
 		const productRepo = container.resolve<IProviderProductRepository>(TOKENS.ProviderProductRepository);
-		const pixverify = await providerService.registerProvider({
-			slug: "PIXVERIFY",
-			name: "PixVerify",
-			apiKey: "pk_live_333",
-			baseUrl: "https://pixverify.shop/api/v1",
+		const prodseller = await providerService.registerProvider({
+			slug: "PRODSELLER",
+			name: "ProdSeller",
+			apiKey: "psk_live_333",
+			baseUrl: "https://prodseller.com/v1",
 			defaultMarginPct: "20.00",
 			balanceThresholdUsd: "40.00",
 		});
 
-		const [verifyProduct] = await productRepo.upsertCatalog(pixverify.id, [
+		const [verifyLikeProduct] = await productRepo.upsertCatalog(prodseller.id, [
 			{
-				externalProductId: "pv_google_one",
-				name: "Google One 2TB VIP",
-				description: "Verification service",
+				externalProductId: "ps_verify_untagged",
+				name: "Google One Verification",
+				description: "Untagged verification product",
 				rawPriceUsd: new UsdAmount("4.00"),
 				inStock: true,
-				metadata: { serviceType: "verification", verificationType: "GOOGLE_ONE" },
+				metadata: null,
 			},
 		]);
 
@@ -354,21 +354,29 @@ describe("Admin Provider Product Mapping & Delivery Template Conversation", () =
 		await bot.handleUpdate(makeCallbackQueryUpdate(1, adminChatId, "pcat:map:00000000-0000-0000-0000-000000000099"));
 		expect(sentMessages[0]!.text).toContain("یافت نشد");
 
-		// 2. Verification product allows quick-pick default template with {{result_url}}
-		await bot.handleUpdate(makeCallbackQueryUpdate(2, adminChatId, `pcat:map:${verifyProduct!.id}`));
+		// 2. Switch product type from LICENSE_KEY to VERIFICATION during template prompt
+		await bot.handleUpdate(makeCallbackQueryUpdate(2, adminChatId, `pcat:map:${verifyLikeProduct!.id}`));
 		await bot.handleUpdate(makeCallbackQueryUpdate(3, adminChatId, "pmap:margin:default"));
-		expect(sentMessages[2]!.text).toContain("{{result_url}}");
+		expect(sentMessages[2]!.text).toContain("{{key}}");
 
-		await bot.handleUpdate(makeCallbackQueryUpdate(4, adminChatId, "pmap:template:default"));
-		expect(sentMessages[3]!.text).toContain("https://pixverify.shop/verify/sample-123");
-		expect(sentMessages[3]!.text).toContain("4.80");
+		await bot.handleUpdate(makeCallbackQueryUpdate(4, adminChatId, "pmap:profile:VERIFICATION"));
+		expect(sentMessages[3]!.text).toContain("{{result_url}}");
 
-		await bot.handleUpdate(makeCallbackQueryUpdate(5, adminChatId, "flow:confirm"));
-		const rows = await db.select().from(catalogItems).where(eq(catalogItems.providerProductId, verifyProduct!.id));
+		// 3. Submit custom Markdown template containing unbackticked {{result_url}}
+		const customVerifyTemplate = "✅ *تایید سرویس انجام شد:*\n🔗 لینک نتیجه: {{result_url}}";
+		await bot.handleUpdate(makeMessageUpdate(5, adminChatId, customVerifyTemplate));
+		// Preview keeps Markdown intact and escapes underscore in template echo while rendering sample URL
+		expect(sentMessages[4]!.text).toContain("*تایید سرویس انجام شد:*");
+		expect(sentMessages[4]!.text).toContain("{{result\\_url}}");
+		expect(sentMessages[4]!.text).toContain("https://pixverify.shop/verify/sample-123");
+		expect(sentMessages[4]!.text).toContain("4.80");
+
+		await bot.handleUpdate(makeCallbackQueryUpdate(6, adminChatId, "flow:confirm"));
+		const rows = await db.select().from(catalogItems).where(eq(catalogItems.providerProductId, verifyLikeProduct!.id));
 		expect(rows).toHaveLength(1);
 		expect(rows[0]!.usdPrice).toBe("4.80");
-		expect(rows[0]!.requirementConfig).toMatchObject({
-			deliveryTemplate: expect.stringContaining("{{result_url}}"),
+		expect(rows[0]!.requirementConfig).toEqual({
+			deliveryTemplate: customVerifyTemplate,
 		});
 	});
 });

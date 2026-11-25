@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-	DeliveryTemplateRenderer,
 	KNOWN_DELIVERY_PLACEHOLDERS,
+	getProviderProductTemplateProfile,
 	renderDeliveryTemplate,
 	resolveProviderProductTemplateProfile,
 	validateDeliveryTemplate,
@@ -39,6 +39,12 @@ describe("DeliveryTemplate & Product Profile Engine", () => {
 			expect(profile.kind).toBe("VERIFICATION");
 			expect(profile.allowedPlaceholders).toContain("result_url");
 			expect(profile.allowedPlaceholders).toContain("email");
+			expect(profile.defaultTemplate).toContain("`{{result_url}}`");
+		});
+
+		it("retrieves explicit profile definitions via getProviderProductTemplateProfile()", () => {
+			expect(getProviderProductTemplateProfile("SHOP_ACCOUNT").allowedPlaceholders).toContain("password");
+			expect(getProviderProductTemplateProfile("LICENSE_KEY").allowedPlaceholders).toEqual(["key"]);
 		});
 	});
 
@@ -99,9 +105,9 @@ describe("DeliveryTemplate & Product Profile Engine", () => {
 		});
 	});
 
-	describe("DeliveryTemplateRenderer.render()", () => {
+	describe("renderDeliveryTemplate()", () => {
 		it("substitutes recognized placeholders including whitespace-padded tags", () => {
-			const rendered = DeliveryTemplateRenderer.render("🎉 سرویس تحویل شد:\nکد فعال‌سازی: {{ key }}", {
+			const rendered = renderDeliveryTemplate("🎉 سرویس تحویل شد:\nکد فعال‌سازی: {{ key }}", {
 				key: "WIN11-ABCD-1234",
 			});
 			expect(rendered).toBe("🎉 سرویس تحویل شد:\nکد فعال‌سازی: WIN11-ABCD-1234");
@@ -123,7 +129,7 @@ describe("DeliveryTemplate & Product Profile Engine", () => {
 		});
 
 		it("maps camelCase resultUrl onto {{result_url}} seamlessly", () => {
-			const rendered = DeliveryTemplateRenderer.render("نتیجه: {{result_url}}", {
+			const rendered = renderDeliveryTemplate("نتیجه: {{result_url}}", {
 				resultUrl: "https://pixverify.shop/v/999",
 			});
 			expect(rendered).toBe("نتیجه: https://pixverify.shop/v/999");

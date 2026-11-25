@@ -17,9 +17,11 @@ import {
 	ProviderProductNotFoundError,
 } from "@/modules/provider/provider.errors";
 import {
+	getProviderProductTemplateProfile,
 	renderDeliveryTemplate,
 	resolveProviderProductTemplateProfile,
 	validateDeliveryTemplate,
+	type ProviderProductProfileKind,
 	type ProviderProductTemplateProfile,
 } from "@/modules/provider/delivery-template";
 
@@ -45,6 +47,7 @@ export interface BuildMappingPreviewInput {
 	provider: ProviderMappingSource;
 	customName?: string | undefined;
 	marginOverridePct?: string | number | Decimal | undefined;
+	productType?: ProviderProductProfileKind | undefined;
 	deliveryTemplate: string;
 }
 
@@ -72,6 +75,7 @@ export interface MapProviderProductInput {
 	providerProductId: string;
 	customName?: string | undefined;
 	marginOverridePct?: string | number | Decimal | undefined;
+	productType?: ProviderProductProfileKind | undefined;
 	deliveryTemplate: string;
 }
 
@@ -164,7 +168,9 @@ export class ProviderMappingService {
 			throw new InvalidResellerMarginError("Calculated buyer-facing USD price must be greater than $0.00.");
 		}
 
-		const profile = resolveProviderProductTemplateProfile(provider.slug, product.metadata);
+		const profile = input.productType
+			? getProviderProductTemplateProfile(input.productType)
+			: resolveProviderProductTemplateProfile(provider.slug, product.metadata);
 		const templateCheck = validateDeliveryTemplate(input.deliveryTemplate, profile.allowedPlaceholders);
 		if (!templateCheck.valid) {
 			throw new InvalidDeliveryTemplateError(templateCheck.message);
@@ -212,12 +218,13 @@ export class ProviderMappingService {
 			provider,
 			customName: input.customName,
 			marginOverridePct: input.marginOverridePct,
+			productType: input.productType,
 			deliveryTemplate: input.deliveryTemplate,
 		});
 
 		const requirementConfig: ProviderRequirementConfig = {
 			deliveryTemplate: preview.deliveryTemplate,
-			...(preview.isMarginOverride ? { marginOverridePct: preview.marginPct } : {}),
+			...(preview.isMarginOverride ? { marginOverridePct: new Decimal(preview.marginPct).toNumber() } : {}),
 		};
 
 		const catalogItem = await this.catalogService.createCatalogItem(
@@ -225,7 +232,7 @@ export class ProviderMappingService {
 				name: preview.name,
 				description: preview.description,
 				usdPrice: preview.buyerPriceUsd,
-				isActive: true,
+				isActive: product.inStock,
 				catalogType: preview.catalogType,
 				fulfillmentStrategy: preview.fulfillmentStrategy,
 				requirementConfig: requirementConfig as unknown as Record<string, unknown>,
