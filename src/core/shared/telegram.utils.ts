@@ -157,7 +157,7 @@ export async function editWithMarkdownFallback(
 }
 
 /**
- * Best-effort deletion of the incoming user/admin message (e.g., plaintext API keys or passwords).
+ * Best-effort deletion of the incoming Buyer or Admin message (e.g., plaintext API keys or passwords).
  * Silently ignores failures when Telegram rejects deletion due to chat permissions or unsupported clients.
  */
 export async function tryDeleteMessage(ctx: Context): Promise<void> {

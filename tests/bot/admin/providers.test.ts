@@ -584,5 +584,18 @@ describe("/providers & /provider_balance Admin Commands", () => {
 				expect(answer.text).toContain("دسترسی غیرمجاز");
 			}
 		});
+
+		it("handles malformed provider UUIDs in manage and toggle callbacks without crashing", async () => {
+			const { bot, answeredCallbackQueries } = createTestBot();
+
+			await bot.handleUpdate(makeCallbackQueryUpdate(1, adminChatId, "provider:manage:not-a-uuid"));
+			await bot.handleUpdate(makeCallbackQueryUpdate(2, adminChatId, "provider:toggle:not-a-uuid"));
+
+			expect(answeredCallbackQueries).toHaveLength(2);
+			expect(answeredCallbackQueries[0]!.show_alert).toBe(true);
+			expect(answeredCallbackQueries[0]!.text).toContain("یافت نشد");
+			expect(answeredCallbackQueries[1]!.show_alert).toBe(true);
+			expect(answeredCallbackQueries[1]!.text).toContain("یافت نشد");
+		});
 	});
 });

@@ -18,10 +18,7 @@ import {
 	type ProviderProductTemplateProfile,
 } from "@/modules/provider/delivery-template";
 import { isConfirmCommand } from "@/bot/admin/conversations/catalog.conversation";
-import {
-	answerCallbackSafely,
-	waitForInputOrCancel as waitOrCancel,
-} from "@/bot/admin/conversations/conversation.utils";
+import { answerCallbackSafely, waitForInputOrCancel } from "@/bot/admin/conversations/conversation.utils";
 import { escapeMarkdown, replyWithMarkdownFallback } from "@/core/shared/telegram.utils";
 import {
 	buildDeliveryTemplatePromptView,
@@ -43,10 +40,6 @@ type SerializedProvider = Omit<ProviderMappingSource, "defaultMarginPct"> & {
 	slug: ProviderSlug;
 	defaultMarginPct: string;
 };
-
-async function waitForInputOrCancel(conversation: BotConversation) {
-	return waitOrCancel(conversation, CANCEL_MESSAGE);
-}
 
 interface MarginSelectionResult {
 	marginPct: string;
@@ -72,7 +65,7 @@ async function promptMarginStep(
 	const retryKeyboard = getMarginSelectionKeyboard(defaultMarginPct, suggestedPriceUsd);
 
 	while (true) {
-		const outcome = await waitForInputOrCancel(conversation);
+		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
 		if (outcome.cancelled) {
 			return null;
 		}
@@ -141,7 +134,7 @@ async function promptDeliveryTemplateStep(
 	});
 
 	while (true) {
-		const outcome = await waitForInputOrCancel(conversation);
+		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
 		if (outcome.cancelled) {
 			return null;
 		}
@@ -178,7 +171,7 @@ async function promptRenameStep(conversation: BotConversation, ctx: Context): Pr
 	});
 
 	while (true) {
-		const outcome = await waitForInputOrCancel(conversation);
+		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
 		if (outcome.cancelled) {
 			return null;
 		}
@@ -278,7 +271,7 @@ export function createProviderMappingConversation(
 				reply_markup: previewView.keyboard,
 			});
 
-			const outcome = await waitForInputOrCancel(conversation);
+			const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
 			if (outcome.cancelled) {
 				return;
 			}

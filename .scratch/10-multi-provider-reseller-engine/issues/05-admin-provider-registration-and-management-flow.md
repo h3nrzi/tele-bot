@@ -16,13 +16,13 @@
 
 **Blocked by:** 02 (PixVerify Client Adapter & Multi-Provider Balance Inspection)
 
-**Status:** ready-for-agent
+**Status:** complete
 
-- [ ] Running `/providers` when zero Providers exist displays `[➕ افزودن ارائه‌دهنده]` so Admins can onboard suppliers from Telegram.
-- [ ] Admin can complete the interactive conversation to register `PRODSELLER` or `PIXVERIFY` with AES-256-GCM encrypted API keys.
-- [ ] Plaintext API key messages are deleted from Telegram chat history (best-effort) and never echoed in full in confirmation/preview messages.
-- [ ] Admin can toggle `isEnabled` and update API key, Base URL, default Reseller Margin, and Provider Balance threshold for existing Providers.
-- [ ] Newly registered Providers immediately appear in `/providers`, `/provider_balance`, and `/provider_catalog`.
-- [ ] Optional `.env` bootstrap registers configured Providers idempotently on boot without overwriting existing rows.
-- [ ] Non-Admin users are denied access to all provider registration and management commands/callbacks.
-- [ ] End-to-end bot and service tests cover registration, key masking/encryption, updates, toggles, `.env` bootstrap, and `/provider_catalog` integration.
+- [x] Running `/providers` when zero Providers exist displays `[➕ افزودن ارائه‌دهنده]` so Admins can onboard suppliers from Telegram.
+- [x] Admin can complete the interactive conversation to register `PRODSELLER` or `PIXVERIFY` with AES-256-GCM encrypted API keys.
+- [x] Plaintext API key messages are deleted from Telegram chat history (best-effort) and never echoed in full in confirmation/preview messages.
+- [x] Admin can toggle `isEnabled` and update API key, Base URL, default Reseller Margin, and Provider Balance threshold for existing Providers.
+- [x] Newly registered Providers immediately appear in `/providers`, `/provider_balance`, and `/provider_catalog`.
+- [x] Optional `.env` bootstrap registers configured Providers idempotently on boot without overwriting existing rows.
+- [x] Non-Admin users are denied access to all provider registration and management commands/callbacks.
+- [x] End-to-end bot and service tests cover registration, key masking/encryption, updates, toggles, `.env` bootstrap, and `/provider_catalog` integration.

@@ -1,4 +1,4 @@
-import type { Context } from "grammy";
+import type { Context, InlineKeyboard } from "grammy";
 import type { BotContext } from "@/bot/context";
 import type { ProviderService } from "@/modules/provider/provider.service";
 import { ensureAdminCallback, isAdmin } from "@/bot/middleware/admin.middleware";
@@ -18,15 +18,34 @@ export interface ProvidersHandlerOptions {
 	adminIds?: string | Set<bigint> | undefined;
 }
 
-async function renderOverviewEdit(ctx: Context, providerService: ProviderService): Promise<void> {
-	const overviews = await providerService.getProvidersOverview();
-	const { messageText, keyboard } = buildProvidersOverviewView(overviews);
-
+async function safeEditMarkdown(ctx: Context, messageText: string, keyboard: InlineKeyboard): Promise<void> {
 	try {
 		await editWithMarkdownFallback(ctx, messageText, { reply_markup: keyboard });
 	} catch {
 		// Ignore identical message ("message is not modified") or transient edit failures
 	}
+}
+
+async function renderOverviewEdit(ctx: Context, providerService: ProviderService): Promise<void> {
+	const overviews = await providerService.getProvidersOverview();
+	const { messageText, keyboard } = buildProvidersOverviewView(overviews);
+	await safeEditMarkdown(ctx, messageText, keyboard);
+}
+
+async function enterFreshConversation(
+	ctx: BotContext,
+	conversationId: string,
+	options?: ProvidersHandlerOptions,
+): Promise<void> {
+	if (!(await ensureAdminCallback(ctx, options))) {
+		return;
+	}
+
+	try {
+		await ctx.conversation.exit(conversationId);
+	} catch {}
+
+	await ctx.conversation.enter(conversationId);
 }
 
 /**
@@ -108,9 +127,7 @@ export async function handleProviderManageCallback(
 	}
 
 	const { messageText, keyboard } = buildProviderManageView(provider, providerService.getMaskedApiKey(provider));
-	try {
-		await editWithMarkdownFallback(ctx, messageText, { reply_markup: keyboard });
-	} catch {}
+	await safeEditMarkdown(ctx, messageText, keyboard);
 	await ctx.answerCallbackQuery();
 }
 
@@ -135,9 +152,7 @@ export async function handleProviderToggleCallback(
 	try {
 		const updated = await providerService.toggleEnabled(match[1]);
 		const { messageText, keyboard } = buildProviderManageView(updated, providerService.getMaskedApiKey(updated));
-		try {
-			await editWithMarkdownFallback(ctx, messageText, { reply_markup: keyboard });
-		} catch {}
+		await safeEditMarkdown(ctx, messageText, keyboard);
 		await ctx.answerCallbackQuery({
 			text: updated.isEnabled ? "✅ ارائه‌دهنده فعال شد." : "⏸️ ارائه‌دهنده غیرفعال شد.",
 		});
@@ -154,28 +169,12 @@ export async function handleProviderToggleCallback(
  * Handles tapping [➕ افزودن ارائه‌دهنده] (`provider:add`).
  */
 export async function handleProviderAddCallback(ctx: BotContext, options?: ProvidersHandlerOptions): Promise<void> {
-	if (!(await ensureAdminCallback(ctx, options))) {
-		return;
-	}
-
-	try {
-		await ctx.conversation.exit(REGISTER_PROVIDER_CONVERSATION_ID);
-	} catch {}
-
-	await ctx.conversation.enter(REGISTER_PROVIDER_CONVERSATION_ID);
+	await enterFreshConversation(ctx, REGISTER_PROVIDER_CONVERSATION_ID, options);
 }
 
 /**
  * Handles tapping field edit actions (`provider:edit:<field>:<providerId>`).
  */
 export async function handleProviderEditCallback(ctx: BotContext, options?: ProvidersHandlerOptions): Promise<void> {
-	if (!(await ensureAdminCallback(ctx, options))) {
-		return;
-	}
-
-	try {
-		await ctx.conversation.exit(EDIT_PROVIDER_FIELD_CONVERSATION_ID);
-	} catch {}
-
-	await ctx.conversation.enter(EDIT_PROVIDER_FIELD_CONVERSATION_ID);
+	await enterFreshConversation(ctx, EDIT_PROVIDER_FIELD_CONVERSATION_ID, options);
 }

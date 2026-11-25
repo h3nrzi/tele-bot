@@ -127,6 +127,33 @@ describe("Provider Config Validation, Masking, Management & .env Bootstrap", () 
 			await expect(providerService.toggleEnabled("00000000-0000-0000-0000-000000000099")).rejects.toThrow(
 				ProviderNotFoundError,
 			);
+			expect(await providerService.findById("not-a-uuid")).toBeNull();
+			await expect(providerService.toggleEnabled("not-a-uuid")).rejects.toThrow(ProviderNotFoundError);
+		});
+
+		it("supports immediate encryptApiKeyPayload registration and rejects invalid encrypted payloads", async () => {
+			const encryptedPayload = providerService.encryptApiKeyPayload("psk_pre_encrypted_7788");
+			const created = await providerService.registerProvider({
+				slug: "PRODSELLER",
+				name: "ProdSeller",
+				encryptedApiKey: encryptedPayload,
+				baseUrl: "https://prodseller.com/v1",
+				defaultMarginPct: "20.00",
+				balanceThresholdUsd: "50.00",
+			});
+
+			expect(providerService.getDecryptedApiKey(created)).toBe("psk_pre_encrypted_7788");
+
+			await expect(
+				providerService.registerProvider({
+					slug: "PIXVERIFY",
+					name: "PixVerify",
+					encryptedApiKey: JSON.stringify({ ciphertext: "bad", iv: "bad", tag: "bad" }),
+					baseUrl: "https://pixverify.shop/api/v1",
+					defaultMarginPct: "25.00",
+					balanceThresholdUsd: "50.00",
+				}),
+			).rejects.toThrow();
 		});
 
 		it("returns masked API key via getMaskedApiKey and validates register/update inputs", async () => {
@@ -172,7 +199,7 @@ describe("Provider Config Validation, Masking, Management & .env Bootstrap", () 
 	describe("Idempotent .env startup bootstrap", () => {
 		it("does nothing when no provider API keys are present in env", async () => {
 			const result = await providerService.bootstrapFromEnv({});
-			expect(result).toEqual({ registered: [], skipped: [] });
+			expect(result).toEqual({ registered: [], skipped: [], failed: [] });
 			expect(await providerService.listAll()).toHaveLength(0);
 		});
 
@@ -188,6 +215,7 @@ describe("Provider Config Validation, Masking, Management & .env Bootstrap", () 
 			expect(result).toEqual({
 				registered: ["PRODSELLER", "PIXVERIFY"],
 				skipped: [],
+				failed: [],
 			});
 
 			const ps = await providerService.getBySlugOrThrow("PRODSELLER");
@@ -239,6 +267,7 @@ describe("Provider Config Validation, Masking, Management & .env Bootstrap", () 
 			expect(secondRun).toEqual({
 				registered: ["PIXVERIFY"],
 				skipped: ["PRODSELLER"],
+				failed: [],
 			});
 
 			// Admin edits must remain completely untouched
@@ -249,6 +278,22 @@ describe("Provider Config Validation, Masking, Management & .env Bootstrap", () 
 			expect(afterRestart.balanceThresholdUsd.toFixed(2)).toBe("120.00");
 			expect(afterRestart.isEnabled).toBe(false);
 			expect(providerService.getDecryptedApiKey(afterRestart)).toBe("psk_admin_rotated_9999");
+		});
+
+		it("isolates invalid env config on one provider so valid providers still bootstrap", async () => {
+			const result = await providerService.bootstrapFromEnv({
+				PRODSELLER_API_KEY: "psk_env_initial_1111",
+				PRODSELLER_BASE_URL: "ftp://invalid-url",
+				PIXVERIFY_API_KEY: "pk_env_valid_2222",
+			});
+
+			expect(result.registered).toEqual(["PIXVERIFY"]);
+			expect(result.skipped).toEqual([]);
+			expect(result.failed).toHaveLength(1);
+			expect(result.failed[0]!.slug).toBe("PRODSELLER");
+
+			expect(await providerService.findBySlug("PRODSELLER")).toBeNull();
+			expect(await providerService.findBySlug("PIXVERIFY")).not.toBeNull();
 		});
 	});
 });

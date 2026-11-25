@@ -289,6 +289,46 @@ describe("Admin Provider Registration & Field Management Conversations", () => {
 		expect(await providerService.listAll()).toHaveLength(0);
 	});
 
+	it("rejects slash commands as API keys and ignores non-admin mid-conversation turns", async () => {
+		const { bot, sentMessages, deletedMessages, answeredCallbackQueries } = createTestBot();
+
+		await bot.handleUpdate(makeCallbackQueryUpdate(1, adminChatId, "provider:add"));
+		// Non-admin injects a callback in the same chat mid-conversation -> rejected without hijacking flow
+		await bot.handleUpdate({
+			update_id: 2,
+			callback_query: {
+				id: "cq_2",
+				from: { id: nonAdminChatId, is_bot: false, first_name: "Attacker" },
+				data: "provider:reg:slug:PRODSELLER",
+				message: {
+					message_id: 10,
+					date: Math.floor(Date.now() / 1000),
+					chat: { id: adminChatId, type: "group" },
+					text: "➕ افزودن ارائه‌دهنده",
+				},
+			},
+		} as any);
+		expect(answeredCallbackQueries.some((q) => q.show_alert && q.text?.includes("دسترسی غیرمجاز"))).toBe(true);
+
+		// Admin continues legitimately
+		await bot.handleUpdate(makeCallbackQueryUpdate(3, adminChatId, "provider:reg:slug:PRODSELLER"));
+		await bot.handleUpdate(makeCallbackQueryUpdate(4, adminChatId, "provider:reg:default"));
+		await bot.handleUpdate(makeCallbackQueryUpdate(5, adminChatId, "provider:reg:default"));
+
+		// Admin accidentally types slash command at API key prompt -> rejected without deletion
+		await bot.handleUpdate(makeMessageUpdate(6, adminChatId, "/providers"));
+		expect(deletedMessages).toHaveLength(0);
+		expect(sentMessages[sentMessages.length - 1]!.text).toContain("دستور ربات");
+
+		// Admin sends real API key -> deleted and accepted
+		await bot.handleUpdate(makeMessageUpdate(7, adminChatId, "psk_valid_after_cmd_1234"));
+		expect(deletedMessages).toHaveLength(1);
+		expect(deletedMessages[0]!.message_id).toBe(7);
+
+		// Cancel cleanly before finishing
+		await bot.handleUpdate(makeCallbackQueryUpdate(8, adminChatId, "flow:cancel"));
+	});
+
 	describe("Per-provider field edit conversation (apiKey, baseUrl, margin, threshold)", () => {
 		it("denies non-admin users on provider:edit:* callbacks", async () => {
 			const providerService = container.resolve<ProviderService>(TOKENS.ProviderService);

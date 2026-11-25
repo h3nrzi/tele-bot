@@ -20,9 +20,11 @@ import {
 	answerCallbackSafely,
 	getFlowCancelKeyboard,
 	waitForInputOrCancel,
+	type WaitForInputOptions,
 } from "@/bot/admin/conversations/conversation.utils";
 import {
 	buildProviderRegistrationPreviewView,
+	formatProviderConfigLines,
 	getProviderDefaultInputKeyboard,
 	getProviderSlugSelectionKeyboard,
 } from "@/bot/admin/keyboards/provider.keyboards";
@@ -37,12 +39,21 @@ export type ProviderRegisterConversation = BotConversation;
 export const REGISTER_PROVIDER_CONVERSATION_ID = "register_provider";
 
 const CANCEL_MESSAGE = "❌ عملیات ثبت ارائه‌دهنده جدید لغو شد.";
-const SLUG_CALLBACK_REGEX = /^provider:reg:slug:(PRODSELLER|PIXVERIFY)$/;
+const SLUG_CALLBACK_PREFIX = "provider:reg:slug:";
+
+function parseSlugCallback(callbackData: string | undefined): ProviderSlug | null {
+	if (!callbackData?.startsWith(SLUG_CALLBACK_PREFIX)) {
+		return null;
+	}
+	const candidate = callbackData.slice(SLUG_CALLBACK_PREFIX.length) as ProviderSlug;
+	return ALL_PROVIDER_SLUGS.includes(candidate) ? candidate : null;
+}
 
 async function promptSlugStep(
 	conversation: BotConversation,
 	ctx: Context,
 	availableSlugs: readonly ProviderSlug[],
+	waitOptions: WaitForInputOptions,
 ): Promise<ProviderSlug | null> {
 	const keyboard = getProviderSlugSelectionKeyboard(availableSlugs);
 	await replyWithMarkdownFallback(
@@ -52,20 +63,18 @@ async function promptSlugStep(
 	);
 
 	while (true) {
-		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
+		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE, waitOptions);
 		if (outcome.cancelled) {
 			return null;
 		}
 
 		const { ctx: nextCtx, text, cb } = outcome;
-		const match = cb?.match(SLUG_CALLBACK_REGEX);
-		if (match && match[1]) {
-			const chosen = match[1] as ProviderSlug;
-			if (availableSlugs.includes(chosen)) {
-				await answerCallbackSafely(nextCtx);
-				return chosen;
-			}
+		const callbackSlug = parseSlugCallback(cb);
+		if (callbackSlug) {
 			await answerCallbackSafely(nextCtx);
+			if (availableSlugs.includes(callbackSlug)) {
+				return callbackSlug;
+			}
 			await replyWithMarkdownFallback(nextCtx, "⚠️ این ارائه‌دهنده قبلاً ثبت شده است. لطفاً گزینه دیگری انتخاب کنید:", {
 				reply_markup: keyboard,
 			});
@@ -104,13 +113,14 @@ async function promptWithDefault<T>(
 		defaultValue: T;
 		invalidMessage: string;
 		parse: (raw: string) => T | null;
+		waitOptions: WaitForInputOptions;
 	},
 ): Promise<T | null> {
 	const keyboard = getProviderDefaultInputKeyboard(options.defaultLabel);
 	await replyWithMarkdownFallback(ctx, options.promptText, { reply_markup: keyboard });
 
 	while (true) {
-		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
+		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE, options.waitOptions);
 		if (outcome.cancelled) {
 			return null;
 		}
@@ -134,7 +144,9 @@ async function promptWithDefault<T>(
 async function promptApiKeyStep(
 	conversation: BotConversation,
 	ctx: Context,
-): Promise<{ rawKey: string; maskedKey: string } | null> {
+	providerService: ProviderService,
+	waitOptions: WaitForInputOptions,
+): Promise<{ encryptedApiKey: string; maskedKey: string } | null> {
 	await replyWithMarkdownFallback(
 		ctx,
 		`🔑 *کلید دسترسی وب‌سرویس (API Key)*\n\n` +
@@ -144,32 +156,51 @@ async function promptApiKeyStep(
 	);
 
 	while (true) {
-		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
+		const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE, waitOptions);
 		if (outcome.cancelled) {
 			return null;
 		}
 
 		const { ctx: nextCtx, text } = outcome;
 		await answerCallbackSafely(nextCtx);
-		await tryDeleteMessage(nextCtx);
 
 		const trimmed = text.trim();
-		if (trimmed.length > 0) {
-			return {
-				rawKey: trimmed,
-				maskedKey: maskApiKey(trimmed),
-			};
+		if (trimmed.startsWith("/")) {
+			await replyWithMarkdownFallback(
+				nextCtx,
+				"❌ کلید API نمی‌تواند یک دستور ربات باشد. لطفاً کلید معتبر را ارسال کنید:",
+				{ reply_markup: getFlowCancelKeyboard() },
+			);
+			continue;
 		}
 
-		await replyWithMarkdownFallback(nextCtx, "❌ کلید API نمی‌تواند خالی باشد. لطفاً کلید معتبر را ارسال کنید:", {
-			reply_markup: getFlowCancelKeyboard(),
-		});
+		await tryDeleteMessage(nextCtx);
+
+		if (trimmed.length === 0) {
+			await replyWithMarkdownFallback(nextCtx, "❌ کلید API نمی‌تواند خالی باشد. لطفاً کلید معتبر را ارسال کنید:", {
+				reply_markup: getFlowCancelKeyboard(),
+			});
+			continue;
+		}
+
+		try {
+			return await conversation.external(async () => ({
+				encryptedApiKey: providerService.encryptApiKeyPayload(trimmed),
+				maskedKey: maskApiKey(trimmed),
+			}));
+		} catch (error) {
+			const message = error instanceof ProviderError ? error.message : "خطا در رمزنگاری کلید API.";
+			await replyWithMarkdownFallback(nextCtx, `❌ ${escapeMarkdown(message)}`, {
+				reply_markup: getFlowCancelKeyboard(),
+			});
+			return null;
+		}
 	}
 }
 
 /**
  * Creates the grammY conversation for Admin registering a new external Provider (PRODSELLER / PIXVERIFY)
- * with encrypted API key storage, chat message cleanup, and masked preview confirmation.
+ * with immediate AES-256-GCM key encryption, chat message cleanup, and masked preview confirmation.
  */
 export function createProviderRegisterConversation(providerService: ProviderService, adminIds?: string | Set<bigint>) {
 	return async function registerProviderConversation(
@@ -180,6 +211,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			return;
 		}
 
+		const waitOptions: WaitForInputOptions = { requireAdmin: true, adminIds };
 		await answerCallbackSafely(ctx);
 
 		const availableSlugs = await conversation.external(() => providerService.listAvailableSlugs());
@@ -188,7 +220,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			return;
 		}
 
-		const slug = await promptSlugStep(conversation, ctx, availableSlugs);
+		const slug = await promptSlugStep(conversation, ctx, availableSlugs, waitOptions);
 		if (!slug) {
 			return;
 		}
@@ -204,6 +236,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			defaultValue: defaults.defaultName,
 			invalidMessage: "❌ نام نمایشی نامعتبر است (۱ تا ۱۰۰ کاراکتر). لطفاً دوباره وارد کنید:",
 			parse: validateProviderName,
+			waitOptions,
 		});
 		if (!name) {
 			return;
@@ -218,12 +251,13 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			defaultValue: defaults.defaultBaseUrl,
 			invalidMessage: "❌ آدرس وب‌سرویس نامعتبر است. لطفاً یک URL معتبر با http:// یا https:// وارد کنید:",
 			parse: validateProviderBaseUrl,
+			waitOptions,
 		});
 		if (!baseUrl) {
 			return;
 		}
 
-		const apiKeyResult = await promptApiKeyStep(conversation, ctx);
+		const apiKeyResult = await promptApiKeyStep(conversation, ctx, providerService, waitOptions);
 		if (!apiKeyResult) {
 			return;
 		}
@@ -237,6 +271,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			defaultValue: defaults.defaultMarginPct,
 			invalidMessage: "❌ درصد حاشیه سود نامعتبر است. لطفاً عددی بین ۰ تا ۹۹۹.۹۹ وارد کنید (مثال: `20` یا `15.5`):",
 			parse: parseResellerMarginInput,
+			waitOptions,
 		});
 		if (defaultMarginPct === null) {
 			return;
@@ -252,6 +287,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			defaultValue: defaults.defaultBalanceThresholdUsd,
 			invalidMessage: "❌ مبلغ آستانه نامعتبر است. لطفاً یک عدد غیرمنفی به دلار وارد کنید (مثال: `50` یا `25.50`):",
 			parse: parseBalanceThresholdInput,
+			waitOptions,
 		});
 		if (balanceThresholdUsd === null) {
 			return;
@@ -266,6 +302,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 			defaultValue: defaults.defaultRateLimitRpm,
 			invalidMessage: "❌ مقدار سقف درخواست نامعتبر است. لطفاً یک عدد صحیح مثبت وارد کنید (مثال: `60`):",
 			parse: parseRateLimitRpmInput,
+			waitOptions,
 		});
 		if (rateLimitRpm === null) {
 			return;
@@ -286,7 +323,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 		});
 
 		while (true) {
-			const confirmOutcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
+			const confirmOutcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE, waitOptions);
 			if (confirmOutcome.cancelled) {
 				return;
 			}
@@ -308,7 +345,7 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 				const provider = await providerService.registerProvider({
 					slug,
 					name,
-					apiKey: apiKeyResult.rawKey,
+					encryptedApiKey: apiKeyResult.encryptedApiKey,
 					baseUrl,
 					defaultMarginPct,
 					balanceThresholdUsd,
@@ -331,15 +368,19 @@ export function createProviderRegisterConversation(providerService: ProviderServ
 				.row()
 				.text("🔌 مشاهده لیست ارائه‌دهندگان", "providers:list");
 
+			const summaryLines = formatProviderConfigLines({
+				baseUrl: created.baseUrl,
+				maskedApiKey: apiKeyResult.maskedKey,
+				defaultMarginPct: created.defaultMarginPct,
+				balanceThresholdUsd: created.balanceThresholdUsd,
+				rateLimitRpm: created.rateLimitRpm,
+			});
+
 			await replyWithMarkdownFallback(
 				ctx,
 				`✅ *ارائه‌دهنده با موفقیت ثبت شد!*\n\n` +
 					`🏢 نام: *${escapeMarkdown(created.name)}* (\`${created.slug}\`)\n` +
-					`🌐 آدرس وب‌سرویس: \`${escapeMarkdownCode(created.baseUrl)}\`\n` +
-					`🔑 کلید API: \`${escapeMarkdownCode(apiKeyResult.maskedKey)}\` _(رمزنگاری AES-256-GCM)_\n` +
-					`📊 مارجین پیش‌فرض: \`${created.defaultMarginPct}%\`\n` +
-					`💵 آستانه هشدار موجودی: \`$${created.balanceThresholdUsd}\`\n` +
-					`⏱ سقف درخواست: \`${created.rateLimitRpm} RPM\`\n\n` +
+					`${summaryLines}\n\n` +
 					`این ارائه‌دهنده هم‌اکنون در /providers، /provider\\_balance و /provider\\_catalog قابل مشاهده است.`,
 				{ reply_markup: nextKeyboard },
 			);

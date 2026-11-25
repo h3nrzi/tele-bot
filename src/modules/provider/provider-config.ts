@@ -90,15 +90,9 @@ export function validateProviderBaseUrl(rawUrl: string): string | null {
 	}
 }
 
-/**
- * Normalizes and validates a Reseller Margin percentage string (0 to 999.99, max 2 decimals).
- * Supports Persian/Arabic digits, `%` / `٪` signs, commas, and whitespace.
- */
-export function parseResellerMarginInput(rawInput: string | number | Decimal): string | null {
+function parseDecimalRangeInput(rawInput: string | number | Decimal, stripPattern: RegExp, max: string): string | null {
 	const rawStr = typeof rawInput === "string" ? rawInput : rawInput.toString();
-	const cleaned = normalizeLocalizedDigits(rawStr)
-		.trim()
-		.replace(/[%٪,\s_]/g, "");
+	const cleaned = normalizeLocalizedDigits(rawStr).trim().replace(stripPattern, "");
 
 	if (!cleaned || !/^\d+(\.\d{1,2})?$/.test(cleaned)) {
 		return null;
@@ -106,7 +100,7 @@ export function parseResellerMarginInput(rawInput: string | number | Decimal): s
 
 	try {
 		const dec = new Decimal(cleaned);
-		if (!dec.isFinite() || dec.lt(0) || dec.gt("999.99")) {
+		if (!dec.isFinite() || dec.lt(0) || dec.gt(max)) {
 			return null;
 		}
 		return dec.toFixed(2);
@@ -116,28 +110,19 @@ export function parseResellerMarginInput(rawInput: string | number | Decimal): s
 }
 
 /**
+ * Normalizes and validates a Reseller Margin percentage string (0 to 999.99, max 2 decimals).
+ * Supports Persian/Arabic digits, `%` / `٪` signs, commas, and whitespace.
+ */
+export function parseResellerMarginInput(rawInput: string | number | Decimal): string | null {
+	return parseDecimalRangeInput(rawInput, /[%٪,\s_]/g, "999.99");
+}
+
+/**
  * Normalizes and validates a non-negative USD balance alert threshold (0.00+, max 2 decimals).
  * Supports Persian/Arabic digits, `$`, commas, and whitespace.
  */
 export function parseBalanceThresholdInput(rawInput: string | number | Decimal): string | null {
-	const rawStr = typeof rawInput === "string" ? rawInput : rawInput.toString();
-	const cleaned = normalizeLocalizedDigits(rawStr)
-		.trim()
-		.replace(/[$,\s_]/g, "");
-
-	if (!cleaned || !/^\d+(\.\d{1,2})?$/.test(cleaned)) {
-		return null;
-	}
-
-	try {
-		const dec = new Decimal(cleaned);
-		if (!dec.isFinite() || dec.lt(0) || dec.gt("9999999999999999.99")) {
-			return null;
-		}
-		return dec.toFixed(2);
-	} catch {
-		return null;
-	}
+	return parseDecimalRangeInput(rawInput, /[$,\s_]/g, "9999999999999999.99");
 }
 
 /**

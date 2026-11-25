@@ -1,4 +1,6 @@
 import { InlineKeyboard } from "grammy";
+import type Decimal from "decimal.js";
+import type { UsdAmount } from "@/core/shared/money.vo";
 import type { Provider } from "@/modules/provider/provider.entity";
 import type { ProviderSlug } from "@/modules/provider/provider.schema";
 import type { ProviderOverview } from "@/modules/provider/provider.service";
@@ -8,6 +10,44 @@ import { escapeMarkdown, escapeMarkdownCode } from "@/core/shared/telegram.utils
 export interface ProviderViewResult {
 	messageText: string;
 	keyboard: InlineKeyboard;
+}
+
+export interface ProviderManageViewData {
+	id: string;
+	slug: ProviderSlug;
+	name: string;
+	baseUrl: string;
+	defaultMarginPct: Decimal | string;
+	balanceThresholdUsd: UsdAmount | Decimal | string;
+	rateLimitRpm: number;
+	isEnabled: boolean;
+}
+
+export interface ProviderConfigLinesInput {
+	baseUrl: string;
+	maskedApiKey: string;
+	defaultMarginPct: Decimal | string;
+	balanceThresholdUsd: UsdAmount | Decimal | string;
+	rateLimitRpm: number;
+}
+
+/**
+ * Formats the shared 5-line Markdown configuration block used across preview, confirmation, and management views.
+ */
+export function formatProviderConfigLines(config: ProviderConfigLinesInput): string {
+	const marginStr =
+		typeof config.defaultMarginPct === "string" ? config.defaultMarginPct : config.defaultMarginPct.toFixed(2);
+	const thresholdStr =
+		typeof config.balanceThresholdUsd === "string" ? config.balanceThresholdUsd : config.balanceThresholdUsd.toFixed(2);
+	const keyPreview = config.maskedApiKey || "••••";
+
+	return (
+		`🌐 آدرس وب‌سرویس: \`${escapeMarkdownCode(config.baseUrl)}\`\n` +
+		`🔑 کلید API: \`${escapeMarkdownCode(keyPreview)}\` _(رمزنگاری AES-256-GCM)_\n` +
+		`📊 مارجین پیش‌فرض: \`${marginStr}%\`\n` +
+		`💵 آستانه هشدار موجودی: \`$${thresholdStr}\`\n` +
+		`⏱ سقف درخواست: \`${config.rateLimitRpm} RPM\``
+	);
 }
 
 /**
@@ -51,9 +91,10 @@ export function getProvidersKeyboard(
  */
 export function formatProviderOverviewMessage(overviews: readonly ProviderOverview[]): string {
 	if (overviews.length === 0) {
+		const supportedNames = ALL_PROVIDER_SLUGS.map((slug) => getProviderDefaults(slug).defaultName).join("، ");
 		return (
 			"🔌 هیچ ارائه‌دهنده‌ای (Provider) در سیستم ثبت نشده است.\n\n" +
-			"برای اتصال به وب‌سرویس‌های تامین کالا (ProdSeller، PixVerify) و شروع فروش خودکار، روی دکمه زیر کلیک کنید:"
+			`برای اتصال به وب‌سرویس‌های تامین کالا (${supportedNames}) و شروع فروش خودکار، روی دکمه زیر کلیک کنید:`
 		);
 	}
 
@@ -101,7 +142,7 @@ export function buildProvidersOverviewView(overviews: readonly ProviderOverview[
 /**
  * Builds the inline keyboard for managing a single registered Provider.
  */
-export function getProviderManageKeyboard(provider: Provider): InlineKeyboard {
+export function getProviderManageKeyboard(provider: Provider | ProviderManageViewData): InlineKeyboard {
 	const toggleLabel = provider.isEnabled ? "⏸️ غیرفعال‌سازی" : "✅ فعال‌سازی";
 	return new InlineKeyboard()
 		.text(toggleLabel, `provider:toggle:${provider.id}`)
@@ -118,19 +159,24 @@ export function getProviderManageKeyboard(provider: Provider): InlineKeyboard {
 /**
  * Builds the detailed per-provider management card with masked API key and action buttons.
  */
-export function buildProviderManageView(provider: Provider, maskedApiKey: string): ProviderViewResult {
+export function buildProviderManageView(
+	provider: Provider | ProviderManageViewData,
+	maskedApiKey: string,
+): ProviderViewResult {
 	const statusIcon = provider.isEnabled ? "✅" : "⏸️";
 	const statusText = provider.isEnabled ? "فعال" : "غیرفعال";
-	const keyPreview = maskedApiKey || "••••";
+	const configLines = formatProviderConfigLines({
+		baseUrl: provider.baseUrl,
+		maskedApiKey,
+		defaultMarginPct: provider.defaultMarginPct,
+		balanceThresholdUsd: provider.balanceThresholdUsd,
+		rateLimitRpm: provider.rateLimitRpm,
+	});
 
 	const messageText =
 		`⚙️ *مدیریت ارائه‌دهنده: ${escapeMarkdown(provider.name)}* (\`${provider.slug}\`)\n\n` +
 		`🔘 وضعیت: ${statusIcon} ${statusText}\n` +
-		`🌐 آدرس وب‌سرویس: \`${escapeMarkdownCode(provider.baseUrl)}\`\n` +
-		`🔑 کلید API: \`${escapeMarkdownCode(keyPreview)}\` _(رمزنگاری AES-256-GCM)_\n` +
-		`📊 مارجین پیش‌فرض: \`${provider.defaultMarginPct.toFixed(2)}%\`\n` +
-		`💵 آستانه هشدار موجودی: \`$${provider.balanceThresholdUsd.toFixed(2)}\`\n` +
-		`⏱ سقف درخواست: \`${provider.rateLimitRpm} RPM\`\n\n` +
+		`${configLines}\n\n` +
 		`برای تغییر وضعیت یا ویرایش تنظیمات، از دکمه‌های زیر استفاده کنید:`;
 
 	return {
@@ -174,15 +220,19 @@ export interface ProviderRegistrationPreviewInput {
  * Builds the masked registration summary preview card before persistence.
  */
 export function buildProviderRegistrationPreviewView(input: ProviderRegistrationPreviewInput): ProviderViewResult {
+	const configLines = formatProviderConfigLines({
+		baseUrl: input.baseUrl,
+		maskedApiKey: input.maskedApiKey,
+		defaultMarginPct: input.defaultMarginPct,
+		balanceThresholdUsd: input.balanceThresholdUsd,
+		rateLimitRpm: input.rateLimitRpm,
+	});
+
 	const messageText =
 		`📋 *پیش‌نمایش ثبت ارائه‌دهنده جدید*\n\n` +
 		`🆔 شناسه سیستمی (Slug): \`${input.slug}\`\n` +
 		`🏷 نام نمایشی: *${escapeMarkdown(input.name)}*\n` +
-		`🌐 آدرس وب‌سرویس: \`${escapeMarkdownCode(input.baseUrl)}\`\n` +
-		`🔑 کلید API: \`${escapeMarkdownCode(input.maskedApiKey || "••••")}\` _(رمزنگاری AES-256-GCM)_\n` +
-		`📊 مارجین پیش‌فرض: \`${input.defaultMarginPct}%\`\n` +
-		`💵 آستانه هشدار موجودی: \`$${input.balanceThresholdUsd}\`\n` +
-		`⏱ سقف درخواست: \`${input.rateLimitRpm} RPM\`\n\n` +
+		`${configLines}\n\n` +
 		`آیا اطلاعات فوق را برای ثبت تایید می‌کنید؟`;
 
 	return {

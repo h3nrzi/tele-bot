@@ -27,16 +27,15 @@ import {
 	validateProviderName,
 } from "@/modules/provider/provider-config";
 
-export interface RegisterProviderDto {
+export type RegisterProviderDto = {
 	slug: ProviderSlug;
 	name: string;
-	apiKey: string;
 	baseUrl: string;
 	defaultMarginPct: number | string | Decimal;
 	balanceThresholdUsd: number | string | Decimal;
 	rateLimitRpm?: number;
 	isEnabled?: boolean;
-}
+} & ({ apiKey: string; encryptedApiKey?: never } | { encryptedApiKey: string; apiKey?: never });
 
 export interface UpdateProviderDto {
 	name?: string;
@@ -55,9 +54,15 @@ export interface ProviderOverview {
 	error?: string | undefined;
 }
 
+export interface ProviderBootstrapFailure {
+	slug: ProviderSlug;
+	error: string;
+}
+
 export interface ProviderBootstrapResult {
 	registered: ProviderSlug[];
 	skipped: ProviderSlug[];
+	failed: ProviderBootstrapFailure[];
 }
 
 export type ProviderClientFactory = (provider: Provider, decryptedApiKey: string) => ProviderClient;
@@ -87,6 +92,13 @@ export class ProviderService {
 	}
 
 	/**
+	 * Immediately encrypts a raw provider API key with AES-256-GCM into a JSON ciphertext payload.
+	 */
+	public encryptApiKeyPayload(rawKey: string): string {
+		return this.encryptApiKey(rawKey);
+	}
+
+	/**
 	 * Registers a new external digital goods provider with encrypted API key at rest.
 	 */
 	public async registerProvider(dto: RegisterProviderDto, executor?: DbExecutor): Promise<Provider> {
@@ -100,7 +112,10 @@ export class ProviderService {
 		const marginPctStr = this.requireValidMargin(dto.defaultMarginPct);
 		const thresholdStr = this.requireValidThreshold(dto.balanceThresholdUsd);
 		const rateLimitRpm = this.requireValidRateLimitRpm(dto.rateLimitRpm ?? 60);
-		const encryptedApiKey = this.encryptApiKey(dto.apiKey);
+		const encryptedApiKey =
+			dto.encryptedApiKey !== undefined
+				? this.validateEncryptedPayload(dto.encryptedApiKey)
+				: this.encryptApiKey(dto.apiKey);
 
 		return this.providerRepo.insert(
 			{
@@ -126,16 +141,7 @@ export class ProviderService {
 			throw new ProviderCryptoError("Credential crypto service is not configured.");
 		}
 
-		let payload: EncryptedCredential;
-		try {
-			payload = JSON.parse(provider.encryptedApiKey) as EncryptedCredential;
-		} catch (error) {
-			throw new ProviderCryptoError("Provider API key ciphertext is malformed JSON.", { cause: error });
-		}
-
-		if (!payload || !payload.ciphertext || !payload.iv || !payload.tag) {
-			throw new ProviderCryptoError("Provider encrypted API key missing required fields (ciphertext, iv, tag).");
-		}
+		const payload = this.parseEncryptedPayload(provider.encryptedApiKey);
 
 		try {
 			return this.cryptoService.decrypt(payload);
@@ -203,7 +209,7 @@ export class ProviderService {
 
 	/**
 	 * Idempotently bootstraps Providers configured via environment variables (<SLUG>_API_KEY)
-	 * without overwriting existing Admin-managed rows.
+	 * without overwriting existing Admin-managed rows. Isolates per-provider configuration errors.
 	 */
 	public async bootstrapFromEnv(
 		env: NodeJS.ProcessEnv = process.env,
@@ -211,6 +217,7 @@ export class ProviderService {
 	): Promise<ProviderBootstrapResult> {
 		const registered: ProviderSlug[] = [];
 		const skipped: ProviderSlug[] = [];
+		const failed: ProviderBootstrapFailure[] = [];
 
 		for (const slug of ALL_PROVIDER_SLUGS) {
 			const apiKey = env[`${slug}_API_KEY`]?.trim();
@@ -218,30 +225,27 @@ export class ProviderService {
 				continue;
 			}
 
-			const existing = await this.findBySlug(slug, executor);
-			if (existing) {
-				skipped.push(slug);
-				continue;
-			}
-
-			const defaults = getProviderDefaults(slug);
-			const name = env[`${slug}_NAME`]?.trim() || defaults.defaultName;
-			const baseUrl = env[`${slug}_BASE_URL`]?.trim() || defaults.defaultBaseUrl;
-			const defaultMarginPct = env[`${slug}_DEFAULT_MARGIN_PCT`]?.trim() || defaults.defaultMarginPct;
-			const balanceThresholdUsd = env[`${slug}_BALANCE_THRESHOLD_USD`]?.trim() || defaults.defaultBalanceThresholdUsd;
-			const rawRpm = env[`${slug}_RATE_LIMIT_RPM`]?.trim();
-			const rateLimitRpm = rawRpm ? this.requireValidRateLimitRpm(rawRpm) : defaults.defaultRateLimitRpm;
-
 			try {
+				const existing = await this.findBySlug(slug, executor);
+				if (existing) {
+					skipped.push(slug);
+					continue;
+				}
+
+				const defaults = getProviderDefaults(slug);
+				const baseUrl = env[`${slug}_BASE_URL`]?.trim() || defaults.defaultBaseUrl;
+				const defaultMarginPct = env[`${slug}_DEFAULT_MARGIN_PCT`]?.trim() || defaults.defaultMarginPct;
+				const balanceThresholdUsd = env[`${slug}_BALANCE_THRESHOLD_USD`]?.trim() || defaults.defaultBalanceThresholdUsd;
+
 				await this.registerProvider(
 					{
 						slug,
-						name,
+						name: defaults.defaultName,
 						apiKey,
 						baseUrl,
 						defaultMarginPct,
 						balanceThresholdUsd,
-						rateLimitRpm,
+						rateLimitRpm: defaults.defaultRateLimitRpm,
 						isEnabled: true,
 					},
 					executor,
@@ -252,11 +256,13 @@ export class ProviderService {
 					skipped.push(slug);
 					continue;
 				}
-				throw error;
+				const message = error instanceof Error ? error.message : String(error);
+				console.error(`Failed to bootstrap provider '${slug}' from environment:`, error);
+				failed.push({ slug, error: message });
 			}
 		}
 
-		return { registered, skipped };
+		return { registered, skipped, failed };
 	}
 
 	public async updateProvider(id: string, dto: UpdateProviderDto, executor?: DbExecutor): Promise<Provider> {
@@ -368,6 +374,39 @@ export class ProviderService {
 		} catch (error) {
 			throw new ProviderCryptoError("Failed to encrypt provider API key.", { cause: error });
 		}
+	}
+
+	private parseEncryptedPayload(serialized: string): EncryptedCredential {
+		let payload: EncryptedCredential;
+		try {
+			payload = JSON.parse(serialized) as EncryptedCredential;
+		} catch (error) {
+			throw new ProviderCryptoError("Provider API key ciphertext is malformed JSON.", { cause: error });
+		}
+
+		if (!payload || !payload.ciphertext || !payload.iv || !payload.tag) {
+			throw new ProviderCryptoError("Provider encrypted API key missing required fields (ciphertext, iv, tag).");
+		}
+		return payload;
+	}
+
+	private validateEncryptedPayload(serialized: string): string {
+		const payload = this.parseEncryptedPayload(serialized);
+		if (!this.cryptoService) {
+			throw new ProviderCryptoError("Credential crypto service is not configured.");
+		}
+		try {
+			const decrypted = this.cryptoService.decrypt(payload);
+			if (!decrypted || decrypted.trim() === "") {
+				throw new ProviderCryptoError("Provider API key cannot be empty.");
+			}
+		} catch (error) {
+			if (error instanceof ProviderCryptoError) {
+				throw error;
+			}
+			throw new ProviderCryptoError("Failed to verify encrypted provider API key.", { cause: error });
+		}
+		return serialized;
 	}
 
 	private requireValidName(rawName: string): string {

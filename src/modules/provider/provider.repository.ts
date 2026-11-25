@@ -10,6 +10,7 @@ import type {
 	UpdateProviderData,
 } from "@/modules/provider/provider.repository.interface";
 import { TOKENS } from "@/core/di/tokens";
+import { isValidUuid } from "@/core/shared/telegram.utils";
 
 @injectable()
 export class DrizzleProviderRepository implements IProviderRepository<DbExecutor> {
@@ -20,6 +21,9 @@ export class DrizzleProviderRepository implements IProviderRepository<DbExecutor
 	}
 
 	public async findById(id: string, executor?: DbExecutor): Promise<Provider | null> {
+		if (!isValidUuid(id)) {
+			return null;
+		}
 		const db = this.getDb(executor);
 		const [row] = await db.select().from(providers).where(eq(providers.id, id)).limit(1);
 
@@ -91,6 +95,9 @@ export class DrizzleProviderRepository implements IProviderRepository<DbExecutor
 	}
 
 	public async update(id: string, data: UpdateProviderData, executor?: DbExecutor): Promise<Provider | null> {
+		if (!isValidUuid(id)) {
+			return null;
+		}
 		const db = this.getDb(executor);
 		const updateValues: Partial<ProviderRow> = {
 			...data,

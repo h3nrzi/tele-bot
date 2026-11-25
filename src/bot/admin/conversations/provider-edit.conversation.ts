@@ -1,7 +1,6 @@
 import type { Context } from "grammy";
 import type { BotConversation } from "@/bot/context";
 import type { ProviderService, UpdateProviderDto } from "@/modules/provider/provider.service";
-import { Provider } from "@/modules/provider/provider.entity";
 import type { ProviderSlug } from "@/modules/provider/provider.schema";
 import {
 	maskApiKey,
@@ -15,8 +14,9 @@ import {
 	answerCallbackSafely,
 	getFlowCancelKeyboard,
 	waitForInputOrCancel,
+	type WaitForInputOptions,
 } from "@/bot/admin/conversations/conversation.utils";
-import { buildProviderManageView } from "@/bot/admin/keyboards/provider.keyboards";
+import { buildProviderManageView, type ProviderManageViewData } from "@/bot/admin/keyboards/provider.keyboards";
 import {
 	escapeMarkdown,
 	escapeMarkdownCode,
@@ -47,7 +47,7 @@ type FieldParseOutcome =
 
 interface FieldEditSpec {
 	label: string;
-	deleteUserMessage?: boolean;
+	deleteIncomingMessage?: boolean;
 	prompt: (snapshot: ProviderSnapshot) => string;
 	parse: (rawText: string) => FieldParseOutcome;
 }
@@ -55,7 +55,7 @@ interface FieldEditSpec {
 const FIELD_EDIT_SPECS: Record<EditableProviderField, FieldEditSpec> = {
 	apiKey: {
 		label: "کلید API",
-		deleteUserMessage: true,
+		deleteIncomingMessage: true,
 		prompt: (snapshot) =>
 			`🔑 *تغییر کلید API ارائه‌دهنده: ${escapeMarkdown(snapshot.name)}*\n\n` +
 			`کلید فعلی: \`${escapeMarkdownCode(snapshot.maskedApiKey)}\`\n\n` +
@@ -67,6 +67,12 @@ const FIELD_EDIT_SPECS: Record<EditableProviderField, FieldEditSpec> = {
 				return {
 					ok: false,
 					errorMessage: "❌ کلید API نمی‌تواند خالی باشد. لطفاً کلید معتبر وارد کنید:",
+				};
+			}
+			if (trimmed.startsWith("/")) {
+				return {
+					ok: false,
+					errorMessage: "❌ کلید API نمی‌تواند یک دستور ربات باشد. لطفاً کلید معتبر وارد کنید:",
 				};
 			}
 			return {
@@ -154,6 +160,7 @@ export function createProviderEditConversation(providerService: ProviderService,
 			return;
 		}
 
+		const waitOptions: WaitForInputOptions = { requireAdmin: true, adminIds };
 		const match = ctx.callbackQuery?.data?.match(EDIT_CALLBACK_REGEX);
 		await answerCallbackSafely(ctx);
 
@@ -193,7 +200,7 @@ export function createProviderEditConversation(providerService: ProviderService,
 
 		let parsedOutcome: Extract<FieldParseOutcome, { ok: true }>;
 		while (true) {
-			const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE);
+			const outcome = await waitForInputOrCancel(conversation, CANCEL_MESSAGE, waitOptions);
 			if (outcome.cancelled) {
 				return;
 			}
@@ -201,7 +208,7 @@ export function createProviderEditConversation(providerService: ProviderService,
 			const { ctx: nextCtx, text } = outcome;
 			await answerCallbackSafely(nextCtx);
 
-			if (spec.deleteUserMessage) {
+			if (spec.deleteIncomingMessage && !text.trim().startsWith("/")) {
 				await tryDeleteMessage(nextCtx);
 			}
 
@@ -217,43 +224,33 @@ export function createProviderEditConversation(providerService: ProviderService,
 		}
 
 		try {
-			const updatedSnapshot = await conversation.external(async () => {
-				const updated = await providerService.updateProvider(snapshot.id, parsedOutcome.dto);
-				return {
-					id: updated.id,
-					slug: updated.slug,
-					name: updated.name,
-					encryptedApiKey: updated.encryptedApiKey,
-					baseUrl: updated.baseUrl,
-					defaultMarginPct: updated.defaultMarginPct.toFixed(2),
-					balanceThresholdUsd: updated.balanceThresholdUsd.toFixed(2),
-					rateLimitRpm: updated.rateLimitRpm,
-					isEnabled: updated.isEnabled,
-					createdAtIso: updated.createdAt.toISOString(),
-					updatedAtIso: updated.updatedAt.toISOString(),
-					maskedApiKey: providerService.getMaskedApiKey(updated),
-				};
-			});
+			const updated = await conversation.external(
+				async (): Promise<{
+					viewData: ProviderManageViewData;
+					maskedApiKey: string;
+				}> => {
+					const entity = await providerService.updateProvider(snapshot.id, parsedOutcome.dto);
+					return {
+						viewData: {
+							id: entity.id,
+							slug: entity.slug,
+							name: entity.name,
+							baseUrl: entity.baseUrl,
+							defaultMarginPct: entity.defaultMarginPct.toFixed(2),
+							balanceThresholdUsd: entity.balanceThresholdUsd.toFixed(2),
+							rateLimitRpm: entity.rateLimitRpm,
+							isEnabled: entity.isEnabled,
+						},
+						maskedApiKey: providerService.getMaskedApiKey(entity),
+					};
+				},
+			);
 
-			const updatedEntity = Provider.fromRow({
-				id: updatedSnapshot.id,
-				slug: updatedSnapshot.slug,
-				name: updatedSnapshot.name,
-				encryptedApiKey: updatedSnapshot.encryptedApiKey,
-				baseUrl: updatedSnapshot.baseUrl,
-				defaultMarginPct: updatedSnapshot.defaultMarginPct,
-				balanceThresholdUsd: updatedSnapshot.balanceThresholdUsd,
-				rateLimitRpm: updatedSnapshot.rateLimitRpm,
-				isEnabled: updatedSnapshot.isEnabled,
-				createdAt: new Date(updatedSnapshot.createdAtIso),
-				updatedAt: new Date(updatedSnapshot.updatedAtIso),
-			});
-
-			const manageView = buildProviderManageView(updatedEntity, updatedSnapshot.maskedApiKey);
+			const manageView = buildProviderManageView(updated.viewData, updated.maskedApiKey);
 
 			await replyWithMarkdownFallback(
 				ctx,
-				`✅ *${spec.label} برای ${escapeMarkdown(updatedSnapshot.name)} با موفقیت به‌روزرسانی شد!*\n` +
+				`✅ *${spec.label} برای ${escapeMarkdown(updated.viewData.name)} با موفقیت به‌روزرسانی شد!*\n` +
 					`مقدار جدید: \`${escapeMarkdownCode(parsedOutcome.displayValue)}\`\n\n` +
 					manageView.messageText,
 				{ reply_markup: manageView.keyboard },
