@@ -1,4 +1,4 @@
-# 11: `PROVIDER_VERIFICATION` Requirement Collection & Encrypted Placement
+# 12: `PROVIDER_VERIFICATION` Requirement Collection & Encrypted Placement
 
 **What to build:** Introduce the `PROVIDER_VERIFICATION` catalog type for services where the Buyer supplies their own account credentials (email, password, TOTP) for external activation (e.g. PixVerify Google One), encrypting all inputs at rest.
 
@@ -11,7 +11,7 @@
 - Advance the Order to `PROCESSING`, saving the returned verification task ID in order metadata.
 - Dispatch a receipt message to the Buyer confirming that their verification task has been safely queued.
 
-**Blocked by:** 09 (Asynchronous Provider Poller & Job Success Fulfillment Engine)
+**Blocked by:** 10 (Asynchronous Provider Poller & Job Success Fulfillment Engine)
 
 **Status:** ready-for-agent
 

@@ -1,4 +1,4 @@
-# 10: Provider Poller Failure Handling, Timeout & Double-Entry Refund Engine
+# 11: Provider Poller Failure Handling, Timeout & Double-Entry Refund Engine
 
 **What to build:** Implement automated failure handling, retry budget management, and atomic double-entry wallet refunds in the Provider Poller when an async provider order fails or times out.
 
@@ -12,7 +12,7 @@
   - Dispatch an Admin Telegram alert detailing the order ID, external provider job ID, and internal failure code.
   - Send a friendly cancellation notification to the Buyer ("سفارش شما به دلیل عدم پاسخ‌دهی تامین‌کننده لغو شد و مبلغ به کیف پول شما بازگشت داده شد"), strictly masking internal provider error details and vendor URLs.
 
-**Blocked by:** 09 (Asynchronous Provider Poller & Job Success Fulfillment Engine)
+**Blocked by:** 10 (Asynchronous Provider Poller & Job Success Fulfillment Engine)
 
 **Status:** ready-for-agent
 

@@ -1,4 +1,4 @@
-# 05: Automated Stock Synchronization & Catalog Item Availability Worker
+# 06: Automated Stock Synchronization & Catalog Item Availability Worker
 
 **What to build:** Build the background stock synchronization worker that polls provider catalogs, automatically deactivates out-of-stock items so Buyers cannot purchase them, reactivates them when restocked, and alerts Admins.
 
@@ -9,7 +9,7 @@
   - Dispatch a Telegram notification to all Admins informing them that the item has been marked out of stock by the provider and temporarily hidden from the shop.
   - If a previously out-of-stock supplier product becomes available again (`inStock = true`), automatically update the `CatalogItem` to `isActive = true` and alert Admins that the item has been reactivated.
 
-**Blocked by:** 04 (Admin Provider Product Mapping & Delivery Template Configuration Flow)
+**Blocked by:** 04 (Admin Provider Product Mapping & Delivery Template Configuration Flow), 05 (Admin Provider Registration & Configuration Management Flow)
 
 **Status:** ready-for-agent
 

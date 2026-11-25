@@ -1,4 +1,4 @@
-# 06: Automated Wholesale Price Synchronization & Margin Repricing Worker
+# 07: Automated Wholesale Price Synchronization & Margin Repricing Worker
 
 **What to build:** Build the background price synchronization worker that monitors supplier wholesale price changes, recalculates internal Catalog Item prices preserving configured margins, and alerts Admins.
 
@@ -10,7 +10,7 @@
   - Update `catalog_items.usdPrice` atomically.
   - Dispatch a Telegram notification to all Admins listing the affected Catalog Item, the old wholesale and retail prices, and the updated wholesale and retail prices.
 
-**Blocked by:** 04 (Admin Provider Product Mapping & Delivery Template Configuration Flow)
+**Blocked by:** 04 (Admin Provider Product Mapping & Delivery Template Configuration Flow), 05 (Admin Provider Registration & Configuration Management Flow)
 
 **Status:** ready-for-agent
 

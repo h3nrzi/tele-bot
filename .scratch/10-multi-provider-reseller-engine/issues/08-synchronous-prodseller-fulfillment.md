@@ -1,4 +1,4 @@
-# 07: Synchronous ProdSeller Key Fulfillment & Template Delivery
+# 08: Synchronous ProdSeller Key Fulfillment & Template Delivery
 
 **What to build:** Extend the fulfillment strategy enum with `PROVIDER_FULFILLMENT` and implement instant, end-to-end automated purchase and delivery for ProdSeller license keys.
 
@@ -11,7 +11,7 @@
   - Transition the Order status directly to `FULFILLED`, save the rendered string in `orders.delivery_content`, and push the delivery message to the Buyer via Telegram.
   - Update the Admin notification for this order to display that it was fulfilled automatically.
 
-**Blocked by:** 04 (Admin Provider Product Mapping & Delivery Template Configuration Flow)
+**Blocked by:** 04 (Admin Provider Product Mapping & Delivery Template Configuration Flow), 05 (Admin Provider Registration & Configuration Management Flow)
 
 **Status:** ready-for-agent
 

@@ -1,4 +1,4 @@
-# 12: Terminal Credential Purge Lifecycle & Account Hub Verification Visibility
+# 13: Terminal Credential Purge Lifecycle & Account Hub Verification Visibility
 
 **What to build:** Enforce the post-terminal credential purge lifecycle for `PROVIDER_VERIFICATION` orders and present dedicated verification status cards in the Buyer Account Hub.
 
@@ -12,7 +12,7 @@
   - Once terminated, display a confirmation notice stating that customer account credentials have been securely purged from the system (`🔒 اطلاعات حساس با موفقیت امحا شد`).
   - Display the final activation result or verification URL from `delivery_content`.
 
-**Blocked by:** 11 (`PROVIDER_VERIFICATION` Requirement Collection & Encrypted Placement)
+**Blocked by:** 12 (`PROVIDER_VERIFICATION` Requirement Collection & Encrypted Placement)
 
 **Status:** ready-for-agent
 

@@ -1,4 +1,4 @@
-# 09: Asynchronous Provider Poller & Job Success Fulfillment Engine
+# 10: Asynchronous Provider Poller & Job Success Fulfillment Engine
 
 **What to build:** Build the asynchronous execution path and background Provider Poller worker to track in-flight provider jobs (e.g. ProdSeller email activation) and automatically fulfill orders when the supplier finishes.
 
@@ -15,7 +15,7 @@
     - Update the Order to `FULFILLED`, save the rendered text in `deliveryContent`, set `fulfilledAt = now()`.
     - Dispatch a Telegram delivery push message to the Buyer.
 
-**Blocked by:** 07 (Synchronous ProdSeller Key Fulfillment & Template Delivery)
+**Blocked by:** 08 (Synchronous ProdSeller Key Fulfillment & Template Delivery)
 
 **Status:** ready-for-agent
 

@@ -1,4 +1,4 @@
-# 08: Synchronous PixVerify Shop Account Fulfillment & Multi-Field Parser
+# 09: Synchronous PixVerify Shop Account Fulfillment & Multi-Field Parser
 
 **What to build:** Extend synchronous `PROVIDER_FULFILLMENT` to support PixVerify Shop account orders returning multi-variable pipe-separated credentials (`email|password|totp`).
 
@@ -7,7 +7,7 @@
 - Extend `DeliveryTemplateRenderer` to safely interpolate multi-variable templates, handling optional or missing fields gracefully (e.g. products without TOTP).
 - Hook PixVerify Shop items into the instant fulfillment pipeline: Buyer places order → Provider Balance checked → `PixVerifyClient.purchase()` called → credentials parsed and injected into the custom Delivery Template → Order marked `FULFILLED` → formatted account credentials delivered to Buyer via Telegram push message.
 
-**Blocked by:** 07 (Synchronous ProdSeller Key Fulfillment & Template Delivery)
+**Blocked by:** 08 (Synchronous ProdSeller Key Fulfillment & Template Delivery)
 
 **Status:** ready-for-agent
 
