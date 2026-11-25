@@ -1,0 +1,133 @@
+import { InlineKeyboard } from "grammy";
+import type { ProviderSlug } from "@/modules/provider/provider.schema";
+import type { ProviderMappingPreview } from "@/modules/provider/provider-mapping.service";
+import {
+	formatAllowedPlaceholdersList,
+	type ProviderProductTemplateProfile,
+} from "@/modules/provider/delivery-template";
+import { escapeMarkdown, escapeMarkdownCode } from "@/core/shared/telegram.utils";
+
+export interface ProviderMappingViewResult {
+	messageText: string;
+	keyboard: InlineKeyboard;
+}
+
+export interface ProviderProductSnapshot {
+	id: string;
+	externalProductId: string;
+	name: string;
+	description: string | null;
+	rawPriceUsd: string;
+	inStock: boolean;
+	metadata: Record<string, unknown> | null;
+}
+
+export interface ProviderSnapshot {
+	id: string;
+	slug: ProviderSlug;
+	name: string;
+	defaultMarginPct: string;
+}
+
+export function getCancelInlineKeyboard(): InlineKeyboard {
+	return new InlineKeyboard().text("❌ انصراف", "flow:cancel");
+}
+
+export function getMarginSelectionKeyboard(defaultMarginPct: string, suggestedPriceUsd: string): InlineKeyboard {
+	return new InlineKeyboard()
+		.text(`✓ تایید پیش‌فرض (${defaultMarginPct}% — $${suggestedPriceUsd})`, "pmap:margin:default")
+		.row()
+		.text("❌ انصراف", "flow:cancel");
+}
+
+export function getDeliveryTemplateKeyboard(): InlineKeyboard {
+	return new InlineKeyboard()
+		.text("✨ استفاده از قالب پیش‌فرض", "pmap:template:default")
+		.row()
+		.text("❌ انصراف", "flow:cancel");
+}
+
+export function getMappingPreviewKeyboard(): InlineKeyboard {
+	return new InlineKeyboard()
+		.text("✓ تایید و ثبت نهایی", "flow:confirm")
+		.text("❌ انصراف", "flow:cancel")
+		.row()
+		.text("✏️ تغییر نام نمایشی", "pmap:rename");
+}
+
+/**
+ * Builds the Margin configuration prompt showing wholesale price, provider default margin, and suggested buyer price.
+ */
+export function buildMarginPromptView(
+	product: ProviderProductSnapshot,
+	provider: ProviderSnapshot,
+	suggestedPriceUsd: string,
+): ProviderMappingViewResult {
+	const stockWarning = !product.inStock ? "\n⚠️ *توجه:* این محصول در حال حاضر نزد ارائه‌دهنده ناموجود است.\n" : "";
+
+	const messageText =
+		`🔗 *نگاشت محصول به کاتالوگ فروشگاه*\n\n` +
+		`🏷 محصول: *${escapeMarkdown(product.name)}*\n` +
+		`🏢 ارائه‌دهنده: ${escapeMarkdown(provider.name)} (\`${escapeMarkdownCode(provider.slug)}\`)\n` +
+		`🆔 شناسه خارجی: \`${escapeMarkdownCode(product.externalProductId)}\`\n` +
+		`💵 قیمت عمده (خام): \`$${product.rawPriceUsd}\`\n` +
+		`📊 حاشیه سود پیش‌فرض ارائه‌دهنده: \`${provider.defaultMarginPct}%\`\n` +
+		`💰 قیمت پیشنهادی برای خریدار: *$${suggestedPriceUsd}*\n` +
+		`_(فرمول: قیمت عمده × (۱ + درصد سود / ۱۰۰))_` +
+		stockWarning +
+		`\n\nلطفاً حاشیه سود پیش‌فرض را تایید کنید یا درصد حاشیه سود دلخواه خود را وارد نمایید (مثال: \`25\` یا \`15.5\`):`;
+
+	return {
+		messageText,
+		keyboard: getMarginSelectionKeyboard(provider.defaultMarginPct, suggestedPriceUsd),
+	};
+}
+
+/**
+ * Builds the Delivery Template prompt showing allowed placeholders and an example template for the product profile.
+ */
+export function buildDeliveryTemplatePromptView(
+	marginPct: string,
+	buyerPriceUsd: string,
+	profile: ProviderProductTemplateProfile,
+): ProviderMappingViewResult {
+	const allowedList = formatAllowedPlaceholdersList(profile.allowedPlaceholders);
+
+	const messageText =
+		`✅ حاشیه سود انتخاب‌شده: \`${marginPct}%\`\n` +
+		`💰 قیمت نهایی برای خریدار: *$${buyerPriceUsd}*\n\n` +
+		`📝 *تنظیم قالب تحویل (Delivery Template)*\n` +
+		`📦 نوع محصول: *${escapeMarkdown(profile.label)}*\n` +
+		`🏷 متغیرهای مجاز: ${allowedList}\n\n` +
+		`لطفاً متن قالب تحویل خود را ارسال کنید (پشتیبانی از Markdown). این قالب پس از خرید با مقادیر واقعی پر شده و برای خریدار ارسال می‌شود.\n\n` +
+		`💡 نمونه قالب پیش‌فرض:\n${profile.defaultTemplate}`;
+
+	return {
+		messageText,
+		keyboard: getDeliveryTemplateKeyboard(),
+	};
+}
+
+/**
+ * Builds the final mapping preview card summarizing all CatalogItem attributes and the rendered sample output.
+ */
+export function buildMappingPreviewView(preview: ProviderMappingPreview): ProviderMappingViewResult {
+	const marginSourceLabel = preview.isMarginOverride ? "سفارشی" : "پیش‌فرض ارائه‌دهنده";
+
+	const messageText =
+		`📋 *پیش‌نمایش نهایی نگاشت محصول*\n\n` +
+		`🏷 نام محصول در فروشگاه: *${escapeMarkdown(preview.name)}*\n` +
+		`🏢 ارائه‌دهنده: ${escapeMarkdown(preview.providerName)} (\`${escapeMarkdownCode(preview.providerSlug)}\`)\n` +
+		`💵 قیمت عمده: \`$${preview.rawPriceUsd.toFixed(2)}\`\n` +
+		`📊 حاشیه سود: \`${preview.marginPct}%\` (${marginSourceLabel})\n` +
+		`💰 قیمت فروش (دلار): *$${preview.buyerPriceUsd.toFixed(2)}*\n` +
+		`⚙️ استراتژی تحویل: \`${preview.fulfillmentStrategy}\`\n\n` +
+		`📝 *قالب تحویل:*\n${preview.deliveryTemplate}\n\n` +
+		`👁 *نمونه خروجی برای خریدار:*\n${preview.renderedSample}\n\n` +
+		`آیا اطلاعات فوق را برای ایجاد خدمت فعال در کاتالوگ تایید می‌کنید؟`;
+
+	return {
+		messageText,
+		keyboard: getMappingPreviewKeyboard(),
+	};
+}

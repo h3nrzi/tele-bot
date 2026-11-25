@@ -500,7 +500,7 @@ describe("Database Migrations", () => {
     `);
 		const enumLabels = res.rows.map((row) => row.enumlabel);
 
-		expect(enumLabels).toEqual(["PAYLOAD_DELIVERY", "ACTIVATION", "AUTOMATED_PANEL"]);
+		expect(enumLabels).toEqual(["PAYLOAD_DELIVERY", "ACTIVATION", "AUTOMATED_PANEL", "PROVIDER_FULFILLMENT"]);
 	});
 
 	it("creates the catalog_items table with the required columns, types, and defaults", async () => {
@@ -1515,10 +1515,12 @@ describe("Database Migrations", () => {
       RETURNING id
     `);
 		const linkedItemRes = await pool.query(`
-      INSERT INTO catalog_items (name, usd_price, provider_product_id)
-      VALUES ('Canva Pro 1Y', 4.80, '${ppRes.rows[0].id}')
-      RETURNING id, provider_product_id
+      INSERT INTO catalog_items (name, usd_price, fulfillment_strategy, provider_product_id, requirement_config)
+      VALUES ('Canva Pro 1Y', 4.80, 'PROVIDER_FULFILLMENT', '${ppRes.rows[0].id}', '{"deliveryTemplate":"Key: {{key}}"}')
+      RETURNING id, provider_product_id, fulfillment_strategy, requirement_config
     `);
 		expect(linkedItemRes.rows[0].provider_product_id).toBe(ppRes.rows[0].id);
+		expect(linkedItemRes.rows[0].fulfillment_strategy).toBe("PROVIDER_FULFILLMENT");
+		expect(linkedItemRes.rows[0].requirement_config).toEqual({ deliveryTemplate: "Key: {{key}}" });
 	});
 });

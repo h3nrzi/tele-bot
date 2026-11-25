@@ -67,3 +67,21 @@ export class ProviderBadResponseError extends ProviderError {
 		super(message, "PROVIDER_BAD_RESPONSE_ERROR");
 	}
 }
+
+export class ProviderProductNotFoundError extends ProviderError {
+	constructor(productId: string) {
+		super(`Provider product '${productId}' not found.`, "PROVIDER_PRODUCT_NOT_FOUND");
+	}
+}
+
+export class InvalidResellerMarginError extends ProviderError {
+	constructor(message = "Reseller margin percentage must be a valid number between 0 and 999.99.") {
+		super(message, "INVALID_RESELLER_MARGIN");
+	}
+}
+
+export class InvalidDeliveryTemplateError extends ProviderError {
+	constructor(message = "Delivery template is invalid or missing required placeholders.") {
+		super(message, "INVALID_DELIVERY_TEMPLATE");
+	}
+}

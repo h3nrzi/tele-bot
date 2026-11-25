@@ -14,6 +14,7 @@ export const fulfillmentStrategyEnum = pgEnum("fulfillment_strategy", [
 	"PAYLOAD_DELIVERY",
 	"ACTIVATION",
 	"AUTOMATED_PANEL",
+	"PROVIDER_FULFILLMENT",
 ]);
 
 export const catalogItems = pgTable("catalog_items", {

@@ -25,6 +25,9 @@ import {
 import { FULFIL_ORDER_CONVERSATION_ID } from "@/bot/admin/conversations/fulfil.conversation";
 import { REJECT_ORDER_CONVERSATION_ID } from "@/bot/admin/conversations/order-reject.conversation";
 import { COLLECT_ORDER_REQUIREMENTS_CONVERSATION_ID } from "@/bot/buyer/conversations/order-requirements.conversation";
+import { MAP_PROVIDER_PRODUCT_CONVERSATION_ID } from "@/bot/admin/conversations/provider-mapping.conversation";
+import { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
+import { ProviderMappingService } from "@/modules/provider/provider-mapping.service";
 
 vi.mock("@grammyjs/conversations", () => ({
 	createConversation: vi.fn((_builder: unknown, options: { id: string } | string) => {
@@ -45,6 +48,7 @@ describe("registerConversations", () => {
 		FULFIL_ORDER_CONVERSATION_ID,
 		REJECT_ORDER_CONVERSATION_ID,
 		COLLECT_ORDER_REQUIREMENTS_CONVERSATION_ID,
+		MAP_PROVIDER_PRODUCT_CONVERSATION_ID,
 	];
 
 	let useSpy: ReturnType<typeof vi.fn>;
@@ -68,6 +72,8 @@ describe("registerConversations", () => {
 			[BuyerService, {}],
 			[CatalogService, {}],
 			[OrderService, {}],
+			[ProviderCatalogService, {}],
+			[ProviderMappingService, {}],
 		]);
 
 		mockContainer = {
@@ -77,11 +83,11 @@ describe("registerConversations", () => {
 		mockLimits = new TopUpLimits("10.00", "1000.00", 30);
 	});
 
-	it("calls bot.use exactly ten times with handlers bearing expected conversation IDs", () => {
+	it("calls bot.use eleven times with handlers bearing expected conversation IDs", () => {
 		registerConversations(mockBot, mockContainer, mockLimits);
 
-		// 1. Assert bot.use was called exactly ten times
-		expect(useSpy).toHaveBeenCalledTimes(10);
+		// 1. Assert bot.use was called eleven times
+		expect(useSpy).toHaveBeenCalledTimes(11);
 
 		// 2. Assert each call received a handler whose conversation ID matches one of the ten expected IDs
 		const registeredIds = useSpy.mock.calls.map(([handler]) => handler.id);
@@ -95,5 +101,7 @@ describe("registerConversations", () => {
 		expect(mockContainer.resolve).toHaveBeenCalledWith(BuyerService);
 		expect(mockContainer.resolve).toHaveBeenCalledWith(CatalogService);
 		expect(mockContainer.resolve).toHaveBeenCalledWith(OrderService);
+		expect(mockContainer.resolve).toHaveBeenCalledWith(ProviderCatalogService);
+		expect(mockContainer.resolve).toHaveBeenCalledWith(ProviderMappingService);
 	});
 });

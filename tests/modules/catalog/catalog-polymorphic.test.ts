@@ -136,5 +136,28 @@ describe("Polymorphic Catalog Data Model", () => {
 			expect(retrieved?.fulfillmentStrategy).toBe("PAYLOAD_DELIVERY");
 			expect(retrieved?.requirementConfig).toBeNull();
 		});
+
+		it("persists and retrieves PROVIDER_FULFILLMENT catalog items with deliveryTemplate in requirementConfig", async () => {
+			const created = await catalogService.createCatalogItem({
+				name: "Windows 11 Pro Retail Key",
+				usdPrice: "5.40",
+				catalogType: "STATIC_DELIVERY",
+				fulfillmentStrategy: "PROVIDER_FULFILLMENT",
+				requirementConfig: {
+					deliveryTemplate: "🎉 سرویس تحویل شد:\nکد فعال‌سازی: {{key}}",
+				},
+			});
+
+			expect(created.fulfillmentStrategy).toBe("PROVIDER_FULFILLMENT");
+			expect(created.requirementConfig).toEqual({
+				deliveryTemplate: "🎉 سرویس تحویل شد:\nکد فعال‌سازی: {{key}}",
+			});
+
+			const retrieved = await catalogRepo.findById(created.id);
+			expect(retrieved?.fulfillmentStrategy).toBe("PROVIDER_FULFILLMENT");
+			expect(retrieved?.requirementConfig).toEqual({
+				deliveryTemplate: "🎉 سرویس تحویل شد:\nکد فعال‌سازی: {{key}}",
+			});
+		});
 	});
 });

@@ -37,6 +37,12 @@ import {
 	createCollectOrderRequirementsConversation,
 	COLLECT_ORDER_REQUIREMENTS_CONVERSATION_ID,
 } from "@/bot/buyer/conversations/order-requirements.conversation";
+import {
+	createProviderMappingConversation,
+	MAP_PROVIDER_PRODUCT_CONVERSATION_ID,
+} from "@/bot/admin/conversations/provider-mapping.conversation";
+import { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
+import { ProviderMappingService } from "@/modules/provider/provider-mapping.service";
 
 interface ConversationDescriptor {
 	id: string;
@@ -96,6 +102,14 @@ const conversationDescriptors: readonly ConversationDescriptor[] = [
 				container.resolve(BuyerService),
 				container.resolve(WalletService),
 				container.resolve(TOKENS.CredentialCryptoService),
+			),
+	},
+	{
+		id: MAP_PROVIDER_PRODUCT_CONVERSATION_ID,
+		factory: (container) =>
+			createProviderMappingConversation(
+				container.resolve(ProviderCatalogService),
+				container.resolve(ProviderMappingService),
 			),
 	},
 ];

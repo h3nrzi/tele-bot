@@ -261,6 +261,7 @@ describe("/provider_catalog Admin Command & Inline Browser", () => {
 		expect(detailEdit.text).toContain("❌ ناموجود");
 
 		const detailButtons = detailEdit.reply_markup.inline_keyboard.flat();
+		expect(detailButtons.some((b: any) => b.callback_data?.startsWith("pcat:map:"))).toBe(true);
 		expect(detailButtons.some((b: any) => b.callback_data === "pcat:list:PRODSELLER:1")).toBe(true);
 
 		// 5. Refresh catalog via inline button updates cache with new price/stock

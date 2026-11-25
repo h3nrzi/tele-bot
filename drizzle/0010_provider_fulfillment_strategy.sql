@@ -1,0 +1,1 @@
+ALTER TYPE "public"."fulfillment_strategy" ADD VALUE 'PROVIDER_FULFILLMENT';

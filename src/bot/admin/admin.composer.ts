@@ -49,6 +49,7 @@ import {
 	handleProviderCatalogListCallback,
 	handleProviderCatalogRefreshCallback,
 	handleProviderCatalogViewCallback,
+	handleProviderCatalogMapCallback,
 } from "@/bot/admin/handlers/provider-catalog.handler";
 
 export interface AdminComposerOptions {
@@ -426,6 +427,12 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 				adminIds: options?.adminIds,
 			});
 		}
+	});
+
+	composer.callbackQuery(/^pcat:map:([^:]+)$/, async (ctx) => {
+		await handleProviderCatalogMapCallback(ctx, {
+			adminIds: options?.adminIds,
+		});
 	});
 
 	return composer;

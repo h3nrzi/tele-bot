@@ -1,7 +1,7 @@
 import { UsdAmount } from "@/core/shared/money.vo";
 
 export type CatalogType = "STATIC_DELIVERY" | "DIRECT_ACCOUNT" | "IDENTITY_HANDLE" | "CONFIG_VPN";
-export type FulfillmentStrategy = "PAYLOAD_DELIVERY" | "ACTIVATION" | "AUTOMATED_PANEL";
+export type FulfillmentStrategy = "PAYLOAD_DELIVERY" | "ACTIVATION" | "AUTOMATED_PANEL" | "PROVIDER_FULFILLMENT";
 
 export const DEFAULT_CATALOG_STRATEGY: Record<CatalogType, FulfillmentStrategy> = {
 	STATIC_DELIVERY: "PAYLOAD_DELIVERY",
@@ -12,6 +12,11 @@ export const DEFAULT_CATALOG_STRATEGY: Record<CatalogType, FulfillmentStrategy> 
 
 export interface VpnRequirementConfig {
 	allowedRegions: string[];
+}
+
+export interface ProviderRequirementConfig {
+	deliveryTemplate: string;
+	marginOverridePct?: string | undefined;
 }
 
 export interface CatalogItemProps {

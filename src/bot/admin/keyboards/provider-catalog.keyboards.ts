@@ -149,7 +149,10 @@ export function buildProviderProductDetailView(
 		metadataBlock +
 		`\n🕒 آخرین همگام‌سازی: ${formatPersianDateTime(product.lastSyncedAt)}`;
 
-	const keyboard = new InlineKeyboard().text("🔙 بازگشت به لیست", `pcat:list:${provider.slug}:${page}`);
+	const keyboard = new InlineKeyboard()
+		.text("🔗 نگاشت به کاتالوگ", `pcat:map:${product.id}`)
+		.row()
+		.text("🔙 بازگشت به لیست", `pcat:list:${provider.slug}:${page}`);
 
 	return { messageText, keyboard };
 }

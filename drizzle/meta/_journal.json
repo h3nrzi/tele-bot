@@ -71,6 +71,13 @@
       "when": 1795600007653,
       "tag": "0009_provider_products_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795602133372,
+      "tag": "0010_provider_fulfillment_strategy",
+      "breakpoints": true
     }
   ]
 }

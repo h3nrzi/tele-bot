@@ -8,6 +8,8 @@ export * from "./provider-product.repository.interface";
 export * from "./provider-product.repository";
 export * from "./provider.service";
 export * from "./provider-catalog.service";
+export * from "./provider-mapping.service";
+export * from "./delivery-template";
 export * from "./provider.client.interface";
 export * from "./provider.registry";
 export * from "./provider.module";

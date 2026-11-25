@@ -31,6 +31,7 @@ export const FULFILLMENT_STRATEGY_LABELS: Record<FulfillmentStrategy, string> = 
 	PAYLOAD_DELIVERY: "تحویل متن / لایسنس",
 	ACTIVATION: "فعال‌سازی مستقیم",
 	AUTOMATED_PANEL: "پنل خودکار",
+	PROVIDER_FULFILLMENT: "تامین خودکار (ارائه‌دهنده)",
 };
 
 /**
@@ -153,9 +154,7 @@ export function buildCatalogItemDetailView(item: CatalogItem | CatalogItemViewDa
 } {
 	const statusText = item.isActive ? "🟢 فعال" : "🔴 غیرفعال";
 	const descText = item.description ? item.description : "ندارد";
-	const typeText = item.catalogType
-		? `\n🗂 نوع خدمت: ${CATALOG_TYPE_LABELS[item.catalogType] ?? item.catalogType}`
-		: "";
+	const typeText = item.catalogType ? `\n🗂 نوع خدمت: ${CATALOG_TYPE_LABELS[item.catalogType] ?? item.catalogType}` : "";
 	const strategyText = item.fulfillmentStrategy
 		? `\n⚙️ نحوه تحویل: ${FULFILLMENT_STRATEGY_LABELS[item.fulfillmentStrategy] ?? item.fulfillmentStrategy}`
 		: "";

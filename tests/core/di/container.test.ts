@@ -39,6 +39,7 @@ describe("Dependency Injection Container", () => {
 		expect(container.resolve(TOKENS.ProviderRegistry)).toBeDefined();
 		expect(container.resolve(TOKENS.ProviderService)).toBeDefined();
 		expect(container.resolve(TOKENS.ProviderCatalogService)).toBeDefined();
+		expect(container.resolve(TOKENS.ProviderMappingService)).toBeDefined();
 
 		// Verify Service class resolutions
 		const buyerService = container.resolve(BuyerService);

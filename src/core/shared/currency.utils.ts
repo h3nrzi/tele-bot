@@ -1,6 +1,23 @@
 import Decimal from "decimal.js";
 import { UsdAmount, IrrAmount } from "@/core/shared/money.vo";
 
+const PERSIAN_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"] as const;
+const ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] as const;
+
+/**
+ * Normalizes Persian (۰-۹) and Arabic (٠-٩) digits in a string to ASCII digits (0-9).
+ */
+export function normalizeLocalizedDigits(text: string): string {
+	let normalized = text;
+	for (let i = 0; i < 10; i++) {
+		const p = PERSIAN_DIGITS[i];
+		const a = ARABIC_DIGITS[i];
+		if (p) normalized = normalized.replaceAll(p, String(i));
+		if (a) normalized = normalized.replaceAll(a, String(i));
+	}
+	return normalized;
+}
+
 /**
  * Formats a USD amount string, Decimal, or UsdAmount into a standard USD currency string (e.g. '$0.00').
  */

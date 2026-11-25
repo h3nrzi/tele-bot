@@ -32,5 +32,7 @@ export * from "@/bot/admin/handlers/order-reject.handler";
 export * from "@/bot/admin/handlers/orders.handler";
 export * from "@/bot/admin/handlers/rate-mode.handler";
 export * from "@/bot/admin/conversations/spread.conversation";
+export * from "@/bot/admin/conversations/provider-mapping.conversation";
+export * from "@/bot/admin/keyboards/provider-mapping.keyboards";
 export * from "@/bot/admin/admin.composer";
 export { isCancelCommand } from "@/core/shared/telegram.utils";

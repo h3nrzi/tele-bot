@@ -1,4 +1,5 @@
 import type { Context, InlineKeyboard } from "grammy";
+import type { BotContext } from "@/bot/context";
 import type { ProviderService } from "@/modules/provider/provider.service";
 import type { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
 import { ProviderDisabledError, ProviderError, ProviderNotFoundError } from "@/modules/provider/provider.errors";
@@ -9,6 +10,7 @@ import {
 	buildProviderCatalogPickerView,
 	buildProviderProductDetailView,
 } from "@/bot/admin/keyboards/provider-catalog.keyboards";
+import { MAP_PROVIDER_PRODUCT_CONVERSATION_ID } from "@/bot/admin/conversations/provider-mapping.conversation";
 
 export interface ProviderCatalogHandlerOptions {
 	adminIds?: string | Set<bigint> | undefined;
@@ -188,4 +190,23 @@ export async function handleProviderCatalogViewCallback(
 	const { messageText, keyboard } = buildProviderProductDetailView(found.product, found.provider, page);
 	await safeEditMarkdown(ctx, messageText, keyboard);
 	await ctx.answerCallbackQuery();
+}
+
+/**
+ * Handles tapping [🔗 نگاشت به کاتالوگ] (`pcat:map:<productId>`):
+ * verifies Admin privilege and starts a fresh provider-mapping setup conversation.
+ */
+export async function handleProviderCatalogMapCallback(
+	ctx: BotContext,
+	options?: ProviderCatalogHandlerOptions,
+): Promise<void> {
+	if (!(await ensureAdminCallback(ctx, options))) {
+		return;
+	}
+
+	try {
+		await ctx.conversation.exit(MAP_PROVIDER_PRODUCT_CONVERSATION_ID);
+	} catch {}
+
+	await ctx.conversation.enter(MAP_PROVIDER_PRODUCT_CONVERSATION_ID);
 }
