@@ -16,6 +16,7 @@ export interface ICatalogRepository<TExecutor = unknown> {
 			catalogType?: CatalogType | undefined;
 			fulfillmentStrategy?: FulfillmentStrategy | undefined;
 			requirementConfig?: Record<string, unknown> | null | undefined;
+			providerProductId?: string | null | undefined;
 		},
 		executor?: TExecutor,
 	): Promise<CatalogItem>;
@@ -29,6 +30,7 @@ export interface ICatalogRepository<TExecutor = unknown> {
 			catalogType: CatalogType;
 			fulfillmentStrategy: FulfillmentStrategy;
 			requirementConfig: Record<string, unknown> | null;
+			providerProductId: string | null;
 			updatedAt: Date;
 		}>,
 		executor?: TExecutor,

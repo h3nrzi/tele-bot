@@ -1,8 +1,19 @@
 import type { UsdAmount } from "@/core/shared/money.vo";
-import type { ProviderClient, ProviderClientConfig } from "@/modules/provider/provider.client.interface";
+import type {
+	ProviderClient,
+	ProviderClientConfig,
+	ProviderProductDto,
+} from "@/modules/provider/provider.client.interface";
 import { ProviderHttpClient } from "@/modules/provider/clients/provider-http";
+import { normalizeProviderCatalog, type MetadataKeyRenames } from "@/modules/provider/clients/catalog-normalizer";
 
 export type PixVerifyClientConfig = ProviderClientConfig;
+
+const PIXVERIFY_METADATA_RENAMES: MetadataKeyRenames = {
+	service_type: "serviceType",
+	type: "serviceType",
+	verification_type: "verificationType",
+};
 
 export class PixVerifyClient implements ProviderClient {
 	private static readonly DEFAULT_BASE_URL = "https://pixverify.shop/api/v1";
@@ -25,5 +36,15 @@ export class PixVerifyClient implements ProviderClient {
 			method: "GET",
 		});
 		return this.http.extractUsdBalance(data);
+	}
+
+	/**
+	 * Fetches and normalizes the PixVerify shop & verification catalog (GET /products).
+	 */
+	public async fetchCatalog(): Promise<ProviderProductDto[]> {
+		const data = await this.http.requestJson("/products", {
+			method: "GET",
+		});
+		return normalizeProviderCatalog("PixVerify", data, PIXVERIFY_METADATA_RENAMES);
 	}
 }

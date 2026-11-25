@@ -130,10 +130,7 @@ describe("ProdSellerClient (HTTP Adapter)", () => {
 			abortError.name = "AbortError";
 			const mockFetch = vi.fn().mockRejectedValue(abortError);
 
-			const client = new ProdSellerClient(
-				{ apiKey: dummyApiKey, baseUrl: dummyBaseUrl, timeoutMs: 50 },
-				mockFetch,
-			);
+			const client = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl, timeoutMs: 50 }, mockFetch);
 			await expect(client.getBalance()).rejects.toThrow(ProviderNetworkError);
 		});
 
@@ -171,6 +168,133 @@ describe("ProdSellerClient (HTTP Adapter)", () => {
 
 			const client = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, mockFetch);
 			await expect(client.getBalance()).rejects.toThrow(ProviderBadResponseError);
+		});
+	});
+
+	describe("Slice 3: fetchCatalog()", () => {
+		it("fetches GET /products with X-API-Key and normalizes ProdSeller catalog entries into ProviderProductDto[]", async () => {
+			const mockFetch = vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						products: [
+							{
+								id: "ps_win11_pro",
+								name: "Windows 11 Pro Retail Key",
+								description: "Instant license key delivery",
+								price: 4.5,
+								inStock: true,
+								requiresEmailActivation: false,
+								category: "licenses",
+							},
+							{
+								product_id: 204,
+								title: "Canva Pro 1 Year",
+								price_usd: "3.25",
+								available: 0,
+								requires_email_activation: true,
+								delivery_type: "async_activation",
+							},
+						],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			);
+
+			const client = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, mockFetch);
+			const catalog = await client.fetchCatalog();
+
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			const [url, init] = mockFetch.mock.calls[0]!;
+			expect(url).toBe("https://prodseller.com/v1/products");
+			expect(init?.method).toBe("GET");
+			expect((init?.headers as Headers).get("X-API-Key")).toBe(dummyApiKey);
+
+			expect(catalog).toHaveLength(2);
+			expect(catalog[0]!.externalProductId).toBe("ps_win11_pro");
+			expect(catalog[0]!.name).toBe("Windows 11 Pro Retail Key");
+			expect(catalog[0]!.description).toBe("Instant license key delivery");
+			expect(catalog[0]!.rawPriceUsd).toBeInstanceOf(UsdAmount);
+			expect(catalog[0]!.rawPriceUsd.toFixed(2)).toBe("4.50");
+			expect(catalog[0]!.inStock).toBe(true);
+			expect(catalog[0]!.metadata).toEqual({
+				requiresEmailActivation: false,
+				category: "licenses",
+			});
+
+			expect(catalog[1]!.externalProductId).toBe("204");
+			expect(catalog[1]!.name).toBe("Canva Pro 1 Year");
+			expect(catalog[1]!.description).toBeNull();
+			expect(catalog[1]!.rawPriceUsd.toFixed(2)).toBe("3.25");
+			expect(catalog[1]!.inStock).toBe(false);
+			expect(catalog[1]!.metadata).toEqual({
+				requiresEmailActivation: true,
+				deliveryType: "async_activation",
+			});
+		});
+
+		it("supports top-level array, { data: [...] } envelope, and empty catalogs", async () => {
+			const arrayFetch = vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify([
+						{
+							id: "sku-1",
+							name: "Office 365",
+							description: "  ",
+							rawPriceUsd: "12.00",
+							stock: 15,
+						},
+					]),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			);
+			const client1 = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, arrayFetch);
+			const items1 = await client1.fetchCatalog();
+			expect(items1).toHaveLength(1);
+			expect(items1[0]!.description).toBeNull();
+			expect(items1[0]!.inStock).toBe(true);
+			expect(items1[0]!.metadata).toBeNull();
+
+			const emptyFetch = vi.fn().mockResolvedValue(
+				new Response(JSON.stringify({ data: [] }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+			const client2 = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, emptyFetch);
+			expect(await client2.fetchCatalog()).toEqual([]);
+		});
+
+		it("propagates HTTP error mappings and rejects malformed catalog entries with ProviderBadResponseError", async () => {
+			const authFetch = vi.fn().mockResolvedValue(new Response("Unauthorized", { status: 401 }));
+			const authClient = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, authFetch);
+			await expect(authClient.fetchCatalog()).rejects.toThrow(ProviderAuthError);
+
+			const badEnvelopeFetch = vi.fn().mockResolvedValue(
+				new Response(JSON.stringify({ status: "ok" }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+			const badEnvelopeClient = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, badEnvelopeFetch);
+			await expect(badEnvelopeClient.fetchCatalog()).rejects.toThrow(ProviderBadResponseError);
+
+			const badPriceFetch = vi.fn().mockResolvedValue(
+				new Response(JSON.stringify({ products: [{ id: "p1", name: "Broken", price: -1 }] }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+			const badPriceClient = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, badPriceFetch);
+			await expect(badPriceClient.fetchCatalog()).rejects.toThrow(ProviderBadResponseError);
+
+			const missingIdFetch = vi.fn().mockResolvedValue(
+				new Response(JSON.stringify({ products: [{ name: "No ID", price: 5 }] }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+			const missingIdClient = new ProdSellerClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, missingIdFetch);
+			await expect(missingIdClient.fetchCatalog()).rejects.toThrow(ProviderBadResponseError);
 		});
 	});
 });

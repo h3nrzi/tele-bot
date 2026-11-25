@@ -253,12 +253,14 @@ describe("ProviderService & Encrypted Key Storage", () => {
 					started.push("PRODSELLER");
 					return prodPromise;
 				},
+				fetchCatalog: async () => [],
 			}))
 			.register("PIXVERIFY", () => ({
 				getBalance: () => {
 					started.push("PIXVERIFY");
 					return pixPromise;
 				},
+				fetchCatalog: async () => [],
 			}));
 
 		const service = new ProviderService(db, providerRepo, cryptoService, registry);
@@ -308,9 +310,11 @@ describe("ProviderService & Encrypted Key Storage", () => {
 		const registry = ProviderRegistry.createEmpty()
 			.register("PRODSELLER", () => ({
 				getBalance: async () => new UsdAmount("75.00"),
+				fetchCatalog: async () => [],
 			}))
 			.register("PIXVERIFY", () => ({
 				getBalance: pixSpy,
+				fetchCatalog: async () => [],
 			}));
 
 		const service = new ProviderService(db, providerRepo, cryptoService, registry);

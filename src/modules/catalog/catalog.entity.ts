@@ -23,6 +23,7 @@ export interface CatalogItemProps {
 	catalogType?: CatalogType | undefined;
 	fulfillmentStrategy?: FulfillmentStrategy | undefined;
 	requirementConfig?: Record<string, unknown> | null | undefined;
+	providerProductId?: string | null | undefined;
 	createdAt: Date;
 	updatedAt: Date;
 }
@@ -40,6 +41,7 @@ export class CatalogItem {
 	public readonly catalogType: CatalogType;
 	public readonly fulfillmentStrategy: FulfillmentStrategy;
 	public readonly requirementConfig: Record<string, unknown> | null;
+	public readonly providerProductId: string | null;
 	public readonly createdAt: Date;
 	public readonly updatedAt: Date;
 
@@ -52,6 +54,7 @@ export class CatalogItem {
 		this.catalogType = props.catalogType ?? "STATIC_DELIVERY";
 		this.fulfillmentStrategy = props.fulfillmentStrategy ?? "PAYLOAD_DELIVERY";
 		this.requirementConfig = props.requirementConfig ?? null;
+		this.providerProductId = props.providerProductId ?? null;
 		this.createdAt = props.createdAt;
 		this.updatedAt = props.updatedAt;
 	}

@@ -1,6 +1,7 @@
 import { pgTable, uuid, varchar, text, numeric, boolean, timestamp, pgEnum, jsonb } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { orders } from "@/modules/order/order.schema";
+import { providerProducts } from "@/modules/provider/provider.schema";
 
 export const catalogTypeEnum = pgEnum("catalog_type", [
 	"STATIC_DELIVERY",
@@ -24,11 +25,16 @@ export const catalogItems = pgTable("catalog_items", {
 	catalogType: catalogTypeEnum("catalog_type").notNull().default("STATIC_DELIVERY"),
 	fulfillmentStrategy: fulfillmentStrategyEnum("fulfillment_strategy").notNull().default("PAYLOAD_DELIVERY"),
 	requirementConfig: jsonb("requirement_config").$type<Record<string, unknown> | null>(),
+	providerProductId: uuid("provider_product_id").references(() => providerProducts.id),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
 
-export const catalogItemsRelations = relations(catalogItems, ({ many }) => ({
+export const catalogItemsRelations = relations(catalogItems, ({ one, many }) => ({
+	providerProduct: one(providerProducts, {
+		fields: [catalogItems.providerProductId],
+		references: [providerProducts.id],
+	}),
 	orders: many(orders),
 }));
 

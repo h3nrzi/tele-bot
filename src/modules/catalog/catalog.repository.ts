@@ -53,6 +53,7 @@ export class DrizzleCatalogRepository implements ICatalogRepository<DbExecutor> 
 			catalogType?: CatalogType | undefined;
 			fulfillmentStrategy?: FulfillmentStrategy | undefined;
 			requirementConfig?: Record<string, unknown> | null | undefined;
+			providerProductId?: string | null | undefined;
 		},
 		executor?: DbExecutor,
 	): Promise<CatalogItem> {
@@ -67,6 +68,7 @@ export class DrizzleCatalogRepository implements ICatalogRepository<DbExecutor> 
 				...(data.catalogType !== undefined ? { catalogType: data.catalogType } : {}),
 				...(data.fulfillmentStrategy !== undefined ? { fulfillmentStrategy: data.fulfillmentStrategy } : {}),
 				...(data.requirementConfig !== undefined ? { requirementConfig: data.requirementConfig } : {}),
+				...(data.providerProductId !== undefined ? { providerProductId: data.providerProductId } : {}),
 			})
 			.returning();
 
@@ -87,6 +89,7 @@ export class DrizzleCatalogRepository implements ICatalogRepository<DbExecutor> 
 			catalogType: CatalogType;
 			fulfillmentStrategy: FulfillmentStrategy;
 			requirementConfig: Record<string, unknown> | null;
+			providerProductId: string | null;
 			updatedAt: Date;
 		}>,
 		executor?: DbExecutor,
@@ -117,6 +120,9 @@ export class DrizzleCatalogRepository implements ICatalogRepository<DbExecutor> 
 		if (data.requirementConfig !== undefined) {
 			updateValues.requirementConfig = data.requirementConfig;
 		}
+		if (data.providerProductId !== undefined) {
+			updateValues.providerProductId = data.providerProductId;
+		}
 
 		const [row] = await db.update(catalogItems).set(updateValues).where(eq(catalogItems.id, id)).returning();
 
@@ -137,6 +143,7 @@ export class DrizzleCatalogRepository implements ICatalogRepository<DbExecutor> 
 			catalogType: row.catalogType as CatalogType,
 			fulfillmentStrategy: row.fulfillmentStrategy as FulfillmentStrategy,
 			requirementConfig: row.requirementConfig as Record<string, unknown> | null,
+			providerProductId: row.providerProductId,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		});

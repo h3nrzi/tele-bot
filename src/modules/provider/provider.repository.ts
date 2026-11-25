@@ -1,6 +1,6 @@
 import { injectable, inject } from "tsyringe";
 import { eq, asc } from "drizzle-orm";
-import { providers, type ProviderRow, type ProviderSlug } from "@/modules/provider/provider.schema";
+import { providers, providerSlugEnum, type ProviderRow, type ProviderSlug } from "@/modules/provider/provider.schema";
 import { getDefaultDb, type DbClient } from "@/core/database/client";
 import type { DbExecutor } from "@/core/database/types";
 import { Provider } from "@/modules/provider/provider.entity";
@@ -31,11 +31,15 @@ export class DrizzleProviderRepository implements IProviderRepository<DbExecutor
 	}
 
 	public async findBySlug(slug: ProviderSlug | string, executor?: DbExecutor): Promise<Provider | null> {
+		const normalized = slug.trim().toUpperCase();
+		if (!providerSlugEnum.enumValues.includes(normalized as ProviderSlug)) {
+			return null;
+		}
 		const db = this.getDb(executor);
 		const [row] = await db
 			.select()
 			.from(providers)
-			.where(eq(providers.slug, slug as ProviderSlug))
+			.where(eq(providers.slug, normalized as ProviderSlug))
 			.limit(1);
 
 		if (!row) {

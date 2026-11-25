@@ -1,3 +1,5 @@
+import type { Context } from "grammy";
+
 /**
  * Normalizes a Telegram Chat ID from number, bigint, or string to bigint.
  */
@@ -47,6 +49,17 @@ export function escapeMarkdown(text: string): string {
 }
 
 /**
+ * Escapes characters that break Telegram legacy Markdown inside inline `code` spans.
+ * Underscores and asterisks inside backticks are rendered literally by Telegram.
+ */
+export function escapeMarkdownCode(text: string): string {
+	if (!text) {
+		return "";
+	}
+	return text.replace(/([\\`])/g, "\\$1");
+}
+
+/**
  * Extracts the numerical bot Telegram ID from a Telegram Bot API token.
  * Telegram Bot API tokens are formatted as `<bot_id>:<token_secret>`.
  */
@@ -74,4 +87,71 @@ export function formatUserDisplayName(user: {
 		return `@${user.username}`;
 	}
 	return user.first_name || String(user.id);
+}
+
+/**
+ * Strips legacy Telegram Markdown formatting characters for plain-text fallback delivery.
+ */
+export function stripTelegramMarkdown(text: string): string {
+	return text.replace(/[*_`\\]/g, "");
+}
+
+/**
+ * Executes a Telegram send/edit call with legacy Markdown formatting, falling back to plain text
+ * if Telegram rejects entity parsing.
+ */
+export async function withMarkdownFallback(
+	send: (parseMode: "Markdown" | undefined) => Promise<unknown>,
+): Promise<void> {
+	try {
+		await send("Markdown");
+	} catch (err: unknown) {
+		if (err instanceof Error && err.message.includes("can't parse entities")) {
+			await send(undefined);
+			return;
+		}
+		throw err;
+	}
+}
+
+/**
+ * Replies to a context using Markdown formatting with automatic plain-text fallback on entity errors.
+ */
+export async function replyWithMarkdownFallback(
+	ctx: Context,
+	messageText: string,
+	options?: {
+		reply_markup?: Parameters<Context["reply"]>[1] extends infer O
+			? O extends { reply_markup?: infer R }
+				? R
+				: never
+			: never;
+	},
+): Promise<void> {
+	await withMarkdownFallback((parseMode) =>
+		parseMode
+			? ctx.reply(messageText, { parse_mode: parseMode, ...options })
+			: ctx.reply(stripTelegramMarkdown(messageText), options),
+	);
+}
+
+/**
+ * Edits a context's message using Markdown formatting with automatic plain-text fallback on entity errors.
+ */
+export async function editWithMarkdownFallback(
+	ctx: Context,
+	messageText: string,
+	options?: {
+		reply_markup?: Parameters<Context["editMessageText"]>[1] extends infer O
+			? O extends { reply_markup?: infer R }
+				? R
+				: never
+			: never;
+	},
+): Promise<void> {
+	await withMarkdownFallback((parseMode) =>
+		parseMode
+			? ctx.editMessageText(messageText, { parse_mode: parseMode, ...options })
+			: ctx.editMessageText(stripTelegramMarkdown(messageText), options),
+	);
 }

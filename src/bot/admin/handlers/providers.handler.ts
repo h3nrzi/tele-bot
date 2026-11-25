@@ -1,7 +1,7 @@
 import type { Context } from "grammy";
 import type { ProviderService, ProviderOverview } from "@/modules/provider/provider.service";
 import { isAdmin } from "@/bot/middleware/admin.middleware";
-import { escapeMarkdown } from "@/core/shared/telegram.utils";
+import { editWithMarkdownFallback, escapeMarkdown, replyWithMarkdownFallback } from "@/core/shared/telegram.utils";
 import { getProvidersKeyboard } from "@/bot/admin/keyboards/provider.keyboards";
 
 export interface ProvidersHandlerOptions {
@@ -46,18 +46,6 @@ export function formatProviderOverviewMessage(overviews: ProviderOverview[]): st
 	return message.trim();
 }
 
-async function withMarkdownFallback(send: (parseMode: "Markdown" | undefined) => Promise<unknown>): Promise<void> {
-	try {
-		await send("Markdown");
-	} catch (err: unknown) {
-		if (err instanceof Error && err.message.includes("can't parse entities")) {
-			await send(undefined);
-			return;
-		}
-		throw err;
-	}
-}
-
 /**
  * Handles the /providers and /provider_balance Admin commands.
  */
@@ -77,11 +65,7 @@ export async function handleProvidersCommand(
 	const messageText = formatProviderOverviewMessage(overviews);
 	const keyboard = getProvidersKeyboard();
 
-	await withMarkdownFallback((parseMode) =>
-		parseMode
-			? ctx.reply(messageText, { parse_mode: parseMode, reply_markup: keyboard })
-			: ctx.reply(messageText.replace(/[*_`\\]/g, ""), { reply_markup: keyboard }),
-	);
+	await replyWithMarkdownFallback(ctx, messageText, { reply_markup: keyboard });
 }
 
 /**
@@ -107,11 +91,7 @@ export async function handleProvidersRefreshCallback(
 	const keyboard = getProvidersKeyboard();
 
 	try {
-		await withMarkdownFallback((parseMode) =>
-			parseMode
-				? ctx.editMessageText(messageText, { parse_mode: parseMode, reply_markup: keyboard })
-				: ctx.editMessageText(messageText.replace(/[*_`\\]/g, ""), { reply_markup: keyboard }),
-		);
+		await editWithMarkdownFallback(ctx, messageText, { reply_markup: keyboard });
 	} catch {
 		// Ignore identical message ("message is not modified") or transient edit failures
 	}

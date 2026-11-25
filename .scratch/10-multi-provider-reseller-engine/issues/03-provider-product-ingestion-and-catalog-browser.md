@@ -9,12 +9,12 @@
 
 **Blocked by:** 02 (PixVerify Client Adapter & Multi-Provider Balance Inspection)
 
-**Status:** ready-for-agent
+**Status:** complete
 
-- [ ] Database schema includes `provider_products` table and the nullable `provider_product_id` column on `catalog_items`.
-- [ ] Database migrations execute cleanly without breaking existing catalog items or relations.
-- [ ] `fetchCatalog()` correctly extracts and normalizes catalog entries from ProdSeller and PixVerify mock APIs.
-- [ ] Admin running `/provider_catalog PRODSELLER` or `/provider_catalog PIXVERIFY` receives a clean, paginated inline keyboard list of supplier products.
-- [ ] Tapping a provider product displays a detailed card with external ID, description, price, and stock status.
-- [ ] Out-of-stock provider products are clearly indicated.
-- [ ] Automated tests verify catalog fetching, caching, and bot inline browser interaction.
+- [x] Database schema includes `provider_products` table and the nullable `provider_product_id` column on `catalog_items`.
+- [x] Database migrations execute cleanly without breaking existing catalog items or relations.
+- [x] `fetchCatalog()` correctly extracts and normalizes catalog entries from ProdSeller and PixVerify mock APIs.
+- [x] Admin running `/provider_catalog PRODSELLER` or `/provider_catalog PIXVERIFY` receives a clean, paginated inline keyboard list of supplier products.
+- [x] Tapping a provider product displays a detailed card with external ID, description, price, and stock status.
+- [x] Out-of-stock provider products are clearly indicated.
+- [x] Automated tests verify catalog fetching, caching, and bot inline browser interaction.

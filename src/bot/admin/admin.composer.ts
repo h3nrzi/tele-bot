@@ -41,11 +41,15 @@ import { CatalogService } from "@/modules/catalog/catalog.service";
 import { OrderService } from "@/modules/order/order.service";
 import { OtcPurchaseService } from "@/modules/otc-purchase/otc-purchase.service";
 import { ProviderService } from "@/modules/provider/provider.service";
+import { ProviderCatalogService } from "@/modules/provider/provider-catalog.service";
 import { handleOtcRetryCallback } from "@/bot/admin/handlers/otc-retry.handler";
+import { handleProvidersCommand, handleProvidersRefreshCallback } from "@/bot/admin/handlers/providers.handler";
 import {
-	handleProvidersCommand,
-	handleProvidersRefreshCallback,
-} from "@/bot/admin/handlers/providers.handler";
+	handleProviderCatalogCommand,
+	handleProviderCatalogListCallback,
+	handleProviderCatalogRefreshCallback,
+	handleProviderCatalogViewCallback,
+} from "@/bot/admin/handlers/provider-catalog.handler";
 
 export interface AdminComposerOptions {
 	container?: DependencyContainer | undefined;
@@ -56,6 +60,7 @@ export interface AdminComposerOptions {
 	orderService?: OrderService | undefined;
 	otcPurchaseService?: OtcPurchaseService | undefined;
 	providerService?: ProviderService | undefined;
+	providerCatalogService?: ProviderCatalogService | undefined;
 	wallexClient?: WallexClient | undefined;
 	syncWorker?: BaselineRateSyncWorker | undefined;
 	adminIds?: string | Set<bigint> | undefined;
@@ -107,7 +112,18 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	const providerService =
 		options?.providerService ??
 		(container?.isRegistered(TOKENS.ProviderService) || container?.isRegistered(ProviderService)
-			? container.resolve(ProviderService)
+			? container.resolve<ProviderService>(
+					container.isRegistered(TOKENS.ProviderService) ? TOKENS.ProviderService : ProviderService,
+				)
+			: undefined);
+	const providerCatalogService =
+		options?.providerCatalogService ??
+		(container?.isRegistered(TOKENS.ProviderCatalogService) || container?.isRegistered(ProviderCatalogService)
+			? container.resolve<ProviderCatalogService>(
+					container.isRegistered(TOKENS.ProviderCatalogService)
+						? TOKENS.ProviderCatalogService
+						: ProviderCatalogService,
+				)
 			: undefined);
 
 	let wallexClient = options?.wallexClient;
@@ -152,6 +168,14 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	composer.command(["providers", "provider_balance"], async (ctx) => {
 		if (providerService) {
 			await handleProvidersCommand(ctx, providerService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.command("provider_catalog", async (ctx) => {
+		if (providerCatalogService && providerService) {
+			await handleProviderCatalogCommand(ctx, providerCatalogService, providerService, {
 				adminIds: options?.adminIds,
 			});
 		}
@@ -375,6 +399,30 @@ export function createAdminComposer(options?: AdminComposerOptions): Composer<Bo
 	composer.callbackQuery("providers:refresh", adminAuth, async (ctx) => {
 		if (providerService) {
 			await handleProvidersRefreshCallback(ctx, providerService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.callbackQuery(/^pcat:list:([^:]+):(\d+)$/, adminAuth, async (ctx) => {
+		if (providerCatalogService) {
+			await handleProviderCatalogListCallback(ctx, providerCatalogService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.callbackQuery(/^pcat:refresh:([^:]+)$/, adminAuth, async (ctx) => {
+		if (providerCatalogService) {
+			await handleProviderCatalogRefreshCallback(ctx, providerCatalogService, {
+				adminIds: options?.adminIds,
+			});
+		}
+	});
+
+	composer.callbackQuery(/^pcat:view:([^:]+)(?::(\d+))?$/, adminAuth, async (ctx) => {
+		if (providerCatalogService) {
+			await handleProviderCatalogViewCallback(ctx, providerCatalogService, {
 				adminIds: options?.adminIds,
 			});
 		}

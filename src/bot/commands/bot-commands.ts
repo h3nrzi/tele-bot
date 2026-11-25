@@ -35,6 +35,10 @@ export const ADMIN_BOT_COMMANDS: BotCommand[] = [
 		command: "provider_balance",
 		description: "💰 بررسی موجودی زنده ارائه‌دهندگان",
 	},
+	{
+		command: "provider_catalog",
+		description: "📋 مرور کاتالوگ محصولات ارائه‌دهنده",
+	},
 ];
 
 export async function setupBotCommands(api: Api, adminIdsSource?: string | Set<bigint>): Promise<void> {

@@ -221,4 +221,159 @@ describe("PixVerifyClient (HTTP Adapter)", () => {
 			await expect(client3.getBalance()).rejects.toThrow(ProviderBadResponseError);
 		});
 	});
+
+	describe("Slice 3: fetchCatalog()", () => {
+		it("fetches GET /products with X-API-Key and normalizes PixVerify shop & verification entries", async () => {
+			const mockFetch = vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						products: [
+							{
+								id: "pv_chatgpt_acc",
+								name: "ChatGPT Plus Account",
+								description: "Pre-stocked email|password|totp account",
+								price_usd: "6.50",
+								in_stock: true,
+								service_type: "shop",
+							},
+							{
+								service_id: "pv_google_one_vip",
+								name: "Google One 2TB VIP Verification",
+								details: "Requires buyer Gmail credentials",
+								price: 4.0,
+								available: 0,
+								type: "verification",
+								verification_type: "GOOGLE_ONE",
+							},
+						],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			);
+
+			const client = new PixVerifyClient({ apiKey: dummyApiKey }, mockFetch);
+			const catalog = await client.fetchCatalog();
+
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			const [url, init] = mockFetch.mock.calls[0]!;
+			expect(url).toBe("https://pixverify.shop/api/v1/products");
+			expect(init?.method).toBe("GET");
+			expect((init?.headers as Headers).get("X-API-Key")).toBe(dummyApiKey);
+
+			expect(catalog).toHaveLength(2);
+			expect(catalog[0]!.externalProductId).toBe("pv_chatgpt_acc");
+			expect(catalog[0]!.name).toBe("ChatGPT Plus Account");
+			expect(catalog[0]!.description).toBe("Pre-stocked email|password|totp account");
+			expect(catalog[0]!.rawPriceUsd).toBeInstanceOf(UsdAmount);
+			expect(catalog[0]!.rawPriceUsd.toFixed(2)).toBe("6.50");
+			expect(catalog[0]!.inStock).toBe(true);
+			expect(catalog[0]!.metadata).toEqual({
+				serviceType: "shop",
+			});
+
+			expect(catalog[1]!.externalProductId).toBe("pv_google_one_vip");
+			expect(catalog[1]!.name).toBe("Google One 2TB VIP Verification");
+			expect(catalog[1]!.description).toBe("Requires buyer Gmail credentials");
+			expect(catalog[1]!.rawPriceUsd.toFixed(2)).toBe("4.00");
+			expect(catalog[1]!.inStock).toBe(false);
+			expect(catalog[1]!.metadata).toEqual({
+				serviceType: "verification",
+				verificationType: "GOOGLE_ONE",
+			});
+		});
+
+		it("supports { services: [...] } envelope and status-based out-of-stock indicators", async () => {
+			const mockFetch = vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						services: [
+							{
+								code: "PV-YT-FAM",
+								title: "YouTube Premium Invite",
+								cost: "2.25",
+								status: "out_of_stock",
+							},
+							{
+								code: "PV-SPOTIFY",
+								title: "Spotify Duo",
+								rate: 3.1,
+								status: "active",
+							},
+						],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			);
+
+			const client = new PixVerifyClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, mockFetch);
+			const catalog = await client.fetchCatalog();
+
+			expect(catalog).toHaveLength(2);
+			expect(catalog[0]!.externalProductId).toBe("PV-YT-FAM");
+			expect(catalog[0]!.inStock).toBe(false);
+			expect(catalog[1]!.externalProductId).toBe("PV-SPOTIFY");
+			expect(catalog[1]!.rawPriceUsd.toFixed(2)).toBe("3.10");
+			expect(catalog[1]!.inStock).toBe(true);
+		});
+
+		it("handles numeric 0/1 boolean stock flags and preserves arbitrary top-level provider metadata flags", async () => {
+			const mockFetch = vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify({
+						products: [
+							{
+								id: "pv_num_zero",
+								name: "Out of stock numeric flag",
+								price: 5.0,
+								in_stock: 0,
+								durationDays: 30,
+								region: "US",
+							},
+							{
+								id: "pv_num_one",
+								name: "In stock numeric flag",
+								price: 5.0,
+								inStock: 1,
+							},
+						],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				),
+			);
+
+			const client = new PixVerifyClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, mockFetch);
+			const catalog = await client.fetchCatalog();
+
+			expect(catalog[0]!.inStock).toBe(false);
+			expect(catalog[0]!.metadata).toEqual({
+				durationDays: 30,
+				region: "US",
+			});
+			expect(catalog[1]!.inStock).toBe(true);
+			expect(catalog[1]!.metadata).toBeNull();
+		});
+
+		it("throws appropriate ProviderError subclasses on HTTP 403/429/500 and malformed catalog responses", async () => {
+			const forbiddenFetch = vi.fn().mockResolvedValue(new Response("Forbidden", { status: 403 }));
+			const client1 = new PixVerifyClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, forbiddenFetch);
+			await expect(client1.fetchCatalog()).rejects.toThrow(ProviderAuthError);
+
+			const rateLimitFetch = vi.fn().mockResolvedValue(new Response("Too Many Requests", { status: 429 }));
+			const client2 = new PixVerifyClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, rateLimitFetch);
+			await expect(client2.fetchCatalog()).rejects.toThrow(ProviderRateLimitError);
+
+			const serverErrorFetch = vi.fn().mockResolvedValue(new Response("Error", { status: 500 }));
+			const client3 = new PixVerifyClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, serverErrorFetch);
+			await expect(client3.fetchCatalog()).rejects.toThrow(ProviderServerError);
+
+			const badCatalogFetch = vi.fn().mockResolvedValue(
+				new Response(JSON.stringify({ products: [{ id: "p1", name: "Bad", price: "not-num" }] }), {
+					status: 200,
+					headers: { "Content-Type": "application/json" },
+				}),
+			);
+			const client4 = new PixVerifyClient({ apiKey: dummyApiKey, baseUrl: dummyBaseUrl }, badCatalogFetch);
+			await expect(client4.fetchCatalog()).rejects.toThrow(ProviderBadResponseError);
+		});
+	});
 });

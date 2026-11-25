@@ -44,6 +44,7 @@ describe("Database Migrations", () => {
 		expect(tableNames).toContain("exchange_rate_config");
 		expect(tableNames).toContain("wallex_otc_purchases");
 		expect(tableNames).toContain("providers");
+		expect(tableNames).toContain("provider_products");
 	});
 
 	it("creates the users table with the required columns and types", async () => {
@@ -1325,5 +1326,199 @@ describe("Database Migrations", () => {
 
 		const uniqueCols = uniqueConstraints.rows.map((r) => r.column_name);
 		expect(uniqueCols).toContain("slug");
+	});
+
+	it("creates the provider_products table with required columns, FK, and unique (provider_id, external_product_id) constraint", async () => {
+		const res = await pool.query(`
+      SELECT column_name, data_type, udt_name, is_nullable, column_default
+      FROM information_schema.columns
+      WHERE table_name = 'provider_products'
+    `);
+		const cols = Object.fromEntries(
+			res.rows.map((r) => [
+				r.column_name,
+				{
+					type: r.data_type,
+					udt: r.udt_name,
+					nullable: r.is_nullable,
+					default: r.column_default,
+				},
+			]),
+		);
+
+		expect(cols["id"]).toEqual({
+			type: "uuid",
+			udt: "uuid",
+			nullable: "NO",
+			default: "gen_random_uuid()",
+		});
+		expect(cols["provider_id"]).toEqual({
+			type: "uuid",
+			udt: "uuid",
+			nullable: "NO",
+			default: null,
+		});
+		expect(cols["external_product_id"]).toEqual({
+			type: "character varying",
+			udt: "varchar",
+			nullable: "NO",
+			default: null,
+		});
+		expect(cols["name"]).toEqual({
+			type: "character varying",
+			udt: "varchar",
+			nullable: "NO",
+			default: null,
+		});
+		expect(cols["description"]).toEqual({
+			type: "text",
+			udt: "text",
+			nullable: "YES",
+			default: null,
+		});
+		expect(cols["raw_price_usd"]).toEqual({
+			type: "numeric",
+			udt: "numeric",
+			nullable: "NO",
+			default: null,
+		});
+		expect(cols["in_stock"]).toEqual({
+			type: "boolean",
+			udt: "bool",
+			nullable: "NO",
+			default: "true",
+		});
+		expect(cols["metadata"]).toEqual({
+			type: "jsonb",
+			udt: "jsonb",
+			nullable: "YES",
+			default: null,
+		});
+		expect(cols["last_synced_at"]?.type).toBe("timestamp with time zone");
+		expect(cols["last_synced_at"]?.nullable).toBe("NO");
+		expect(cols["created_at"]?.type).toBe("timestamp with time zone");
+		expect(cols["created_at"]?.nullable).toBe("NO");
+		expect(cols["updated_at"]?.type).toBe("timestamp with time zone");
+		expect(cols["updated_at"]?.nullable).toBe("NO");
+
+		// Verify FK to providers.id
+		const fks = await pool.query(`
+      SELECT
+        kcu.column_name,
+        ccu.table_name AS foreign_table_name,
+        ccu.column_name AS foreign_column_name
+      FROM information_schema.table_constraints AS tc
+      JOIN information_schema.key_column_usage AS kcu
+        ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+      JOIN information_schema.constraint_column_usage AS ccu
+        ON ccu.constraint_name = tc.constraint_name
+        AND ccu.table_schema = tc.table_schema
+      WHERE tc.constraint_type = 'FOREIGN KEY'
+        AND tc.table_name = 'provider_products'
+    `);
+		const fkMap = Object.fromEntries(
+			fks.rows.map((r) => [r.column_name, { table: r.foreign_table_name, col: r.foreign_column_name }]),
+		);
+		expect(fkMap["provider_id"]).toEqual({ table: "providers", col: "id" });
+
+		// Verify composite UNIQUE constraint on (provider_id, external_product_id)
+		const p1Res = await pool.query(`
+      INSERT INTO providers (slug, name, encrypted_api_key, base_url, default_margin_pct, balance_threshold_usd)
+      VALUES ('PRODSELLER', 'ProdSeller', '{}', 'https://prodseller.com/v1', 20.00, 50.00)
+      RETURNING id
+    `);
+		const p1Id = p1Res.rows[0].id;
+
+		const p2Res = await pool.query(`
+      INSERT INTO providers (slug, name, encrypted_api_key, base_url, default_margin_pct, balance_threshold_usd)
+      VALUES ('PIXVERIFY', 'PixVerify', '{}', 'https://pixverify.shop/api/v1', 25.00, 40.00)
+      RETURNING id
+    `);
+		const p2Id = p2Res.rows[0].id;
+
+		await pool.query(`
+      INSERT INTO provider_products (provider_id, external_product_id, name, raw_price_usd)
+      VALUES ('${p1Id}', 'prod_1', 'Canva Pro', 3.50)
+    `);
+
+		// Duplicate (provider_id, external_product_id) must fail
+		await expect(
+			pool.query(`
+        INSERT INTO provider_products (provider_id, external_product_id, name, raw_price_usd)
+        VALUES ('${p1Id}', 'prod_1', 'Canva Pro Duplicate', 4.00)
+      `),
+		).rejects.toThrow();
+
+		// Same external_product_id for a different provider must succeed
+		await expect(
+			pool.query(`
+        INSERT INTO provider_products (provider_id, external_product_id, name, raw_price_usd)
+        VALUES ('${p2Id}', 'prod_1', 'PixVerify Item', 5.00)
+      `),
+		).resolves.toBeDefined();
+	});
+
+	it("adds nullable provider_product_id FK on catalog_items without breaking existing items", async () => {
+		const res = await pool.query(`
+      SELECT column_name, data_type, udt_name, is_nullable
+      FROM information_schema.columns
+      WHERE table_name = 'catalog_items'
+    `);
+		const cols = Object.fromEntries(
+			res.rows.map((r) => [r.column_name, { type: r.data_type, udt: r.udt_name, nullable: r.is_nullable }]),
+		);
+
+		expect(cols["provider_product_id"]).toEqual({
+			type: "uuid",
+			udt: "uuid",
+			nullable: "YES",
+		});
+
+		const fks = await pool.query(`
+      SELECT
+        kcu.column_name,
+        ccu.table_name AS foreign_table_name,
+        ccu.column_name AS foreign_column_name
+      FROM information_schema.table_constraints AS tc
+      JOIN information_schema.key_column_usage AS kcu
+        ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+      JOIN information_schema.constraint_column_usage AS ccu
+        ON ccu.constraint_name = tc.constraint_name
+        AND ccu.table_schema = tc.table_schema
+      WHERE tc.constraint_type = 'FOREIGN KEY'
+        AND tc.table_name = 'catalog_items'
+    `);
+		const fkMap = Object.fromEntries(
+			fks.rows.map((r) => [r.column_name, { table: r.foreign_table_name, col: r.foreign_column_name }]),
+		);
+		expect(fkMap["provider_product_id"]).toEqual({ table: "provider_products", col: "id" });
+
+		// Existing internal catalog item (provider_product_id = NULL) continues to work cleanly
+		const internalItemRes = await pool.query(`
+      INSERT INTO catalog_items (name, usd_price)
+      VALUES ('Internal Gift Card', 10.00)
+      RETURNING id, provider_product_id
+    `);
+		expect(internalItemRes.rows[0].provider_product_id).toBeNull();
+
+		// Linked provider catalog item also inserts cleanly
+		const provRes = await pool.query(`
+      INSERT INTO providers (slug, name, encrypted_api_key, base_url, default_margin_pct, balance_threshold_usd)
+      VALUES ('PRODSELLER', 'ProdSeller', '{}', 'https://prodseller.com/v1', 20.00, 50.00)
+      RETURNING id
+    `);
+		const ppRes = await pool.query(`
+      INSERT INTO provider_products (provider_id, external_product_id, name, raw_price_usd)
+      VALUES ('${provRes.rows[0].id}', 'canva_1y', 'Canva 1Y', 4.00)
+      RETURNING id
+    `);
+		const linkedItemRes = await pool.query(`
+      INSERT INTO catalog_items (name, usd_price, provider_product_id)
+      VALUES ('Canva Pro 1Y', 4.80, '${ppRes.rows[0].id}')
+      RETURNING id, provider_product_id
+    `);
+		expect(linkedItemRes.rows[0].provider_product_id).toBe(ppRes.rows[0].id);
 	});
 });

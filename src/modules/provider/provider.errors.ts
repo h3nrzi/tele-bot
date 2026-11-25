@@ -12,6 +12,12 @@ export class ProviderNotFoundError extends ProviderError {
 	}
 }
 
+export class ProviderDisabledError extends ProviderError {
+	constructor(slug: string) {
+		super(`Provider '${slug}' is currently disabled.`, "PROVIDER_DISABLED");
+	}
+}
+
 export class DuplicateProviderSlugError extends ProviderError {
 	constructor(slug: string) {
 		super(`Provider with slug '${slug}' already exists.`, "DUPLICATE_PROVIDER_SLUG");

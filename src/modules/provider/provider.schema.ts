@@ -1,9 +1,19 @@
-import { pgTable, uuid, varchar, text, numeric, integer, boolean, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import {
+	pgTable,
+	uuid,
+	varchar,
+	text,
+	numeric,
+	integer,
+	boolean,
+	timestamp,
+	pgEnum,
+	jsonb,
+	unique,
+} from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 
-export const providerSlugEnum = pgEnum("provider_slug", [
-	"PRODSELLER",
-	"PIXVERIFY",
-]);
+export const providerSlugEnum = pgEnum("provider_slug", ["PRODSELLER", "PIXVERIFY"]);
 
 export type ProviderSlug = (typeof providerSlugEnum.enumValues)[number];
 
@@ -21,8 +31,47 @@ export const providers = pgTable("providers", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
 
+export const providerProducts = pgTable(
+	"provider_products",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		providerId: uuid("provider_id")
+			.notNull()
+			.references(() => providers.id),
+		externalProductId: varchar("external_product_id", { length: 255 }).notNull(),
+		name: varchar("name", { length: 255 }).notNull(),
+		description: text("description"),
+		rawPriceUsd: numeric("raw_price_usd", { precision: 18, scale: 2 }).notNull(),
+		inStock: boolean("in_stock").notNull().default(true),
+		metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+		lastSyncedAt: timestamp("last_synced_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+	},
+	(table) => [
+		unique("provider_products_provider_id_external_product_id_unique").on(table.providerId, table.externalProductId),
+	],
+);
+
+export const providersRelations = relations(providers, ({ many }) => ({
+	products: many(providerProducts),
+}));
+
+export const providerProductsRelations = relations(providerProducts, ({ one }) => ({
+	provider: one(providers, {
+		fields: [providerProducts.providerId],
+		references: [providers.id],
+	}),
+}));
+
 export type ProviderSchema = typeof providers.$inferSelect;
 export type NewProviderSchema = typeof providers.$inferInsert;
 
 export type ProviderRow = ProviderSchema;
 export type NewProviderRow = NewProviderSchema;
+
+export type ProviderProductSchema = typeof providerProducts.$inferSelect;
+export type NewProviderProductSchema = typeof providerProducts.$inferInsert;
+
+export type ProviderProductRow = ProviderProductSchema;
+export type NewProviderProductRow = NewProviderProductSchema;

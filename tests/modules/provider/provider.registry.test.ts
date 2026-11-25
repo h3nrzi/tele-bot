@@ -57,6 +57,7 @@ describe("ProviderRegistry", () => {
 		const registry = ProviderRegistry.createEmpty();
 		const fakeClient = {
 			getBalance: vi.fn().mockResolvedValue(new UsdAmount("77.77")),
+			fetchCatalog: vi.fn().mockResolvedValue([]),
 		};
 
 		registry.register("PIXVERIFY", () => fakeClient);
@@ -69,6 +70,8 @@ describe("ProviderRegistry", () => {
 
 	it("rejects empty or whitespace-only slug on register()", () => {
 		const registry = ProviderRegistry.createEmpty();
-		expect(() => registry.register("   ", () => ({ getBalance: async () => UsdAmount.zero() }))).toThrow(ProviderError);
+		expect(() =>
+			registry.register("   ", () => ({ getBalance: async () => UsdAmount.zero(), fetchCatalog: async () => [] })),
+		).toThrow(ProviderError);
 	});
 });

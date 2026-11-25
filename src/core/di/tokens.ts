@@ -27,6 +27,7 @@ export const TOKENS = {
 	OrderRepository: Symbol("OrderRepository"),
 	OtcPurchaseRepository: Symbol("OtcPurchaseRepository"),
 	ProviderRepository: Symbol("ProviderRepository"),
+	ProviderProductRepository: Symbol("ProviderProductRepository"),
 	ProviderRegistry: Symbol("ProviderRegistry"),
 
 	// Services
@@ -40,6 +41,7 @@ export const TOKENS = {
 	CatalogService: Symbol("CatalogService"),
 	OrderService: Symbol("OrderService"),
 	ProviderService: Symbol("ProviderService"),
+	ProviderCatalogService: Symbol("ProviderCatalogService"),
 	OrderNotifier: Symbol("OrderNotifier"),
 	OtcPurchaseService: Symbol("OtcPurchaseService"),
 	OtcPurchaseNotifier: Symbol("OtcPurchaseNotifier"),

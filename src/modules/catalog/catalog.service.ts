@@ -59,6 +59,7 @@ export class CatalogService {
 				catalogType: input.catalogType,
 				fulfillmentStrategy: input.fulfillmentStrategy,
 				requirementConfig: input.requirementConfig,
+				providerProductId: input.providerProductId,
 			},
 			client,
 		);
@@ -135,6 +136,10 @@ export class CatalogService {
 
 		if (input.requirementConfig !== undefined) {
 			updatePayload.requirementConfig = input.requirementConfig;
+		}
+
+		if (input.providerProductId !== undefined) {
+			updatePayload.providerProductId = input.providerProductId;
 		}
 
 		updatePayload.updatedAt = new Date();

@@ -10,4 +10,5 @@ export interface CreateCatalogItemInput {
 	catalogType?: CatalogType | undefined;
 	fulfillmentStrategy?: FulfillmentStrategy | undefined;
 	requirementConfig?: Record<string, unknown> | null | undefined;
+	providerProductId?: string | null | undefined;
 }
