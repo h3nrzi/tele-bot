@@ -87,7 +87,7 @@ Key variables to configure:
 | `CREDENTIALS_ENCRYPTION_KEY` | 32-byte hex (or base64) key generated with `openssl rand -hex 32` |
 | `TOPUP_MIN_USD` / `TOPUP_MAX_USD` | Wallet top-up limits in USD |
 | `POSTGRES_USER` | PostgreSQL user used by `compose.yaml` (default: `postgres`) |
-| `POSTGRES_PASSWORD` | Strong PostgreSQL password for production |
+| `POSTGRES_PASSWORD` | Strong URL-safe PostgreSQL password (no `@`, `:`, `/`, `#`, `?`, `%`, or quotes; generate with `openssl rand -hex 24`) |
 | `POSTGRES_DB` | PostgreSQL database name (default: `tele_bot`) |
 
 > **Note:** `compose.yaml` automatically constructs `DATABASE_URL` inside Docker from `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` pointing to the `postgres` service, overriding any `localhost` `DATABASE_URL` in `.env`.
