@@ -1,0 +1,50 @@
+services:
+  bot:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run db:migrate && npm start"
+    volumes:
+      - .:/app
+      - bot_node_modules:/app/node_modules
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN in .env}
+      ADMIN_IDS: ${ADMIN_IDS:-[]}
+      TELEGRAM_OPS_GROUP_ID: ${TELEGRAM_OPS_GROUP_ID:-}
+      DATABASE_URL: postgres://tele_bot:[REDACTED]@db:5432/tele_bot
+      TOPUP_MIN_USD: ${TOPUP_MIN_USD:-1}
+      TOPUP_MAX_USD: ${TOPUP_MAX_USD:-200}
+      WALLEX_API_KEY: ${WALLEX_API_KEY:-}
+      WALLEX_API_BASE_URL: ${WALLEX_API_BASE_URL:-https://api.wallex.ir}
+      CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?Set CREDENTIALS_ENCRYPTION_KEY in .env}
+      PRODSELLER_API_KEY: ${PRODSELLER_API_KEY:-}
+      PRODSELLER_BASE_URL: ${PRODSELLER_BASE_URL:-https://prodseller.com/v1}
+      PRODSELLER_DEFAULT_MARGIN_PCT: ${PRODSELLER_DEFAULT_MARGIN_PCT:-20.00}
+      PRODSELLER_BALANCE_THRESHOLD_USD: ${PRODSELLER_BALANCE_THRESHOLD_USD:-50.00}
+      PIXVERIFY_API_KEY: ${PIXVERIFY_API_KEY:-}
+      PIXVERIFY_BASE_URL: ${PIXVERIFY_BASE_URL:-https://pixverify.shop/api/v1}
+      PIXVERIFY_DEFAULT_MARGIN_PCT: ${PIXVERIFY_DEFAULT_MARGIN_PCT:-25.00}
+      PIXVERIFY_BALANCE_THRESHOLD_USD: ${PIXVERIFY_BALANCE_THRESHOLD_USD:-50.00}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tele_bot
+      POSTGRES_PASSWORD: tele_bot_dev_password
+      POSTGRES_DB: tele_bot
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tele_bot -d tele_bot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  bot_node_modules:
+  postgres_data:
